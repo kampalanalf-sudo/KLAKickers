@@ -1,0 +1,24 @@
+{
+  "name": "klakickers",
+  "version": "1.0.0",
+  "description": "KLAKickers \u2014 real BLE proximity hunting in a hyper-realistic AR 3D world. Passively scan Bluetooth LE devices, plot them in a live AR scene with estimated distance, bearing and confidence.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "@types/web-bluetooth": "^0.0.22",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
