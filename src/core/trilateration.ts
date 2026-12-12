@@ -85,6 +85,23 @@ export class Trilateration {
     };
     if (this.samples.length < MIN_SAMPLES) return insufficient;
 
+    // Honest geometry guard: a stationary phone cannot localise a device.
+    // Require meaningful lateral spread in at least two axes.
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of this.samples) {
+      if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
+      if (s.z < minZ) minZ = s.z; if (s.z > maxZ) maxZ = s.z;
+    }
+    const spreadX = maxX - minX;
+    const spreadZ = maxZ - minZ;
+    if (spreadX < 0.35 && spreadZ < 0.35) {
+      return {
+        status: 'insufficient',
+        n: this.samples.length, x: NaN, z: NaN, distance: NaN,
+        sigma: Infinity, confidence: 0, residual: NaN,
+      };
+    }
+
     const n = this.samples.length;
     let meanD = 0, meanPx = 0, meanPz = 0;
     for (const s of this.samples) {

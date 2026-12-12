@@ -169,6 +169,9 @@ html, body {
   50% { transform: scale(1.18); opacity: 0.55; }
 }
 
+/* [hidden] must always win over component display rules */
+[hidden] { display: none !important; }
+
 /* ------- HUD (pointer-transparent except data-ui controls) ------- */
 #hud {
   position: absolute;
