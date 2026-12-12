@@ -426,14 +426,16 @@ export class WorldRenderer {
 
   /** Project a world point to CSS pixel coordinates of the container. Returns null if behind camera. */
   projectToScreen(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
+    // honest behind-camera check in view space (camera looks down its local -Z)
+    const view = new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
+    const inFront = view.z < 0;
     const v = new THREE.Vector3(x, y, z).project(this.camera);
     const w = this.renderer.domElement.clientWidth;
     const h = this.renderer.domElement.clientHeight;
-    const inFront = v.z < 1;
     return {
       x: (v.x * 0.5 + 0.5) * w,
       y: (-v.y * 0.5 + 0.5) * h,
-      visible: inFront,
+      visible: inFront && v.z < 1 && Number.isFinite(v.x) && Number.isFinite(v.y),
     };
   }
 
