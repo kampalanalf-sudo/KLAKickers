@@ -81,6 +81,7 @@ export class Game {
   private captured = 0;
   private lastTickStats = 0;
   private lastBeaconUpdate = 0;
+  private lastWorldRebuild = 0;
   private sessionTimer = 0;
 
   private readonly worldRoot: HTMLElement;
@@ -254,13 +255,29 @@ export class Game {
       video.playsInline = true;
       video.muted = true;
       video.setAttribute('playsinline', '');
+      video.setAttribute('muted', '');
       video.srcObject = stream;
       container.appendChild(video);
       await video.play().catch(() => undefined);
-      this.camVideo = video;
-      this.cameraStream = stream;
-      this.cameraActive = true;
-      (this.worldRoot as HTMLElement).classList.add('ar-camera');
+      // Give the playback a beat to actually start before claiming AR mode.
+      await new Promise<void>(resolve => {
+        const t = window.setTimeout(resolve, 220);
+        if (video.readyState >= 2) { window.clearTimeout(t); resolve(); }
+      });
+      const playing = video.readyState >= 2 || !video.paused;
+      if (playing) {
+        this.camVideo = video;
+        this.cameraStream = stream;
+        this.cameraActive = true;
+        (this.worldRoot as HTMLElement).classList.add('ar-camera');
+      } else {
+        // Camera unusable — keep cameraActive=false so AR mode falls back to the
+        // fictional world instead of a black box.
+        try { video.remove(); } catch { /* ignore */ }
+        try { stream.getTracks().forEach((t: MediaStreamTrack) => t.stop()); } catch { /* ignore */ }
+        this.cameraActive = false;
+        (this.worldRoot as HTMLElement).classList.remove('ar-camera');
+      }
     } catch {
       this.cameraActive = false;
       (this.worldRoot as HTMLElement).classList.remove('ar-camera');
@@ -396,6 +413,13 @@ export class Game {
 
     // The 3D world must be alive at ALL times (start screen, AR view, results) —
     // never freeze the canvas just because the session hasn't started.
+    // Mobile browsers lose the WebGL context while native permission dialogs
+    // (camera, BLE) are open — rebuild the renderer from that spot.
+    // throttle: a dead-GPU loop must not rebuild every frame
+    if (this.world?.isContextLost && Date.now() - this.lastWorldRebuild > 4000) {
+      this.lastWorldRebuild = Date.now();
+      this.rebuildWorld();
+    }
     this.updateCamera(dt);
     if (this.world) this.world.render();
 
@@ -422,6 +446,41 @@ export class Game {
   }
 
   // ---------- camera ---------------------------------------------------------
+
+  /**
+   * Rebuild the world renderer after a WebGL context loss (native permission
+   * dialogs trigger this on mobile). Beacon objects are kept alive by re-parenting
+   * their groups into the new beacon layer — no device data is lost.
+   */
+  private rebuildWorld(): void {
+    const oldCanvas = this.world?.renderer?.domElement ?? null;
+    try { oldCanvas?.remove(); } catch { /* ignore */ }
+    // do NOT dispose() — the scene traverses and would kill beacon geometry/materials
+    this.world = null;
+
+    try {
+      this.world = new WorldRenderer(this.worldRoot);
+    } catch (err) {
+      this.world = null;
+      try { this.worldRoot.querySelectorAll('canvas').forEach(c => c.remove()); } catch { /* ignore */ }
+      console.error('KLAKickers: world rebuild failed —', err);
+      this.hud.setFatalError('3D world unavailable (WebGL) — scanning and tracking still work; beacons will not render.');
+      try { this.worldRoot.classList.add('no-webgl'); } catch { /* ignore */ }
+      return;
+    }
+
+    try { this.worldRoot.classList.remove('no-webgl'); } catch { /* ignore */ }
+
+    // re-parent beacon groups into the new layer (they already hold their materials)
+    for (const b of this.beacons.values()) {
+      if (b.visual) this.world.beaconLayer.add(b.visual.group);
+      if (b.unknownRing) this.world.beaconLayer.add(b.unknownRing.group);
+    }
+    if (this.cameraActive) this.world.setLiveRoom(true);
+    this.hud.setFatalError(null);
+
+    try { this.world!.render(); } catch { /* ignore */ }
+  }
 
   private updateCamera(dt: number): void {
     let heading: number, pitch: number, roll: number, px: number, pz: number, bob = 0;

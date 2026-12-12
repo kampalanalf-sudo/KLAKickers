@@ -35,6 +35,7 @@ export class WorldRenderer {
   private isMobile: boolean;
 
   private clock = new THREE.Clock();
+  private contextLost = false;
 
   private readonly container: HTMLElement;
 
@@ -53,6 +54,18 @@ export class WorldRenderer {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.className = 'world-canvas';
     container.appendChild(this.renderer.domElement);
+
+    // Track WebGL context loss: mobile browsers (and some desktop) suspend the
+    // GPU while a native permission dialog is open or the tab backgrounds — we
+    // must not keep rendering a dead canvas. Game rebuilds the renderer.
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('webglcontextlost', (e: Event) => {
+      e.preventDefault();
+      this.contextLost = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+    });
 
     // Scene ---------------------------------------------------------------
     this.scene = new THREE.Scene();
@@ -401,7 +414,10 @@ export class WorldRenderer {
     pos.needsUpdate = true;
   }
 
+  get isContextLost(): boolean { return this.contextLost; }
+
   render(): void {
+    if (this.contextLost) return;      // canvas is dead; Game rebuilds it
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
     this.updatePulseRings(dt);
