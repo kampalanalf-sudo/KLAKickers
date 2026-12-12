@@ -116,6 +116,7 @@ export class Hud {
           <h1 class="title">KLAKICKERS</h1>
           <p class="subtitle">AR Proximity Hunt · BLE world</p>
           <p class="lede">Hold your phone in the camera view. We passively scan Bluetooth&nbsp;LE devices in the room — real devices, real signal — and plot them in a hyper-realistic 3D world with estimated distance, bearing and confidence.</p>
+          <div id="fatal-note" class="fatal-note" hidden></div>
           <div id="chips" class="chips">
             <span id="chip-ble" class="chip pending">BLE scan</span>
             <span id="chip-cam" class="chip pending">Camera</span>
@@ -280,6 +281,14 @@ export class Hud {
     set('#chip-ble', ble);
     set('#chip-cam', cam);
     set('#chip-sensors', sensors);
+  }
+
+  setFatalError(msg: string | null): void {
+    const el = this.root.querySelector('#fatal-note') as HTMLElement | null;
+    if (!el) return;
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.textContent = msg;
+    el.hidden = false;
   }
 
   setDemoVisible(visible: boolean): void {

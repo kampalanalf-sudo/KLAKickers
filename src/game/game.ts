@@ -60,7 +60,7 @@ export class Game {
   state: GameState = 'idle';
 
   private hud: Hud;
-  private world: WorldRenderer;
+  private world: WorldRenderer | null;
   private scanner = new BleScanner();
   private orientation: OrientationTracker;
   private motion = new MotionTracker();
@@ -94,7 +94,18 @@ export class Game {
     this.worldRoot = worldRoot;
     this.labelContainer = labelContainer;
 
-    this.world = new WorldRenderer(worldRoot);
+    // The 3D world is optional: if WebGL is unavailable/blocked, keep the app
+    // alive (BLE scan + HUD + start screen) and say so instead of dying silently.
+    try {
+      this.world = new WorldRenderer(worldRoot);
+    } catch (err) {
+      this.world = null;
+      // clean up any partially-created canvas
+      try { worldRoot.querySelectorAll('canvas').forEach(c => c.remove()); } catch { /* ignore */ }
+      worldRoot.classList.add('no-webgl');
+      console.error('KLAKickers: 3D world unavailable —', err);
+    }
+
     this.hud = new Hud(hudRoot , {
       onBegin: () => void this.start(),
       onStop: () => this.stop(),
@@ -112,6 +123,11 @@ export class Game {
     this.demoPose = demoEnabled ? new DemoPose(worldRoot) : null;
     this.hud.setDemoVisible(true);
     this.hud.setDemoActive(demoEnabled);
+    if (!this.world) {
+      this.hud.setFatalError(
+        'Live 3D world unavailable (WebGL) — scanning and tracking still work; beacons will not render.',
+      );
+    }
     this.hud.showStart();
   }
 
@@ -135,11 +151,11 @@ export class Game {
 
     await this.ambience.start();
 
-    // Sensors (iOS permission flows)
-    await this.ensureMotionPermissions();
+    // Sensors (iOS permission flows) — hard-capped so a hanging prompt can't freeze the session
+    await this.withTimeout(this.ensureMotionPermissions(), 6000);
 
-    // Camera (AR overlay)
-    await this.setupCamera();
+    // Camera (AR overlay) — hard-capped; camera failure must not block the world
+    await this.withTimeout(this.setupCamera(), 6000);
 
     // BLE scan
     try {
@@ -151,7 +167,7 @@ export class Game {
       this.orientation.attach();
     }
 
-    this.world.setLiveRoom(this.cameraActive);
+    if (this.world) this.world.setLiveRoom(this.cameraActive);
 
     this.hud.setChips(
       this.scanner.status === 'scanning' ? 'ok' : 'off',
@@ -208,6 +224,18 @@ export class Game {
     this.motion.update(acc.x ?? 0, acc.y ?? 0, acc.z ?? 0, Date.now(), this.orientation.getState().heading);
   };
 
+  private async withTimeout<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
+    let timer = 0;
+    try {
+      return await Promise.race([
+        p,
+        new Promise<undefined>(resolve => { timer = window.setTimeout(() => resolve(undefined), ms); }),
+      ]);
+    } finally {
+      if (timer) window.clearTimeout(timer);
+    }
+  }
+
   private async setupCamera(): Promise<void> {
     try {
       if (!navigator.mediaDevices?.getUserMedia) return;
@@ -238,7 +266,7 @@ export class Game {
       (this.worldRoot as HTMLElement).classList.remove('ar-camera');
     }
     // live-camera mode: hide the fictional 3D world (keep beacons/rings)
-    this.world.setLiveRoom(this.cameraActive);
+    if (this.world) this.world.setLiveRoom(this.cameraActive);
   }
 
   private stopCamera(): void {
@@ -299,7 +327,7 @@ export class Game {
     this.demoPose?.dispose();
     this.demoPose = null;
     this.stopCamera();
-    this.world.setLiveRoom(false);
+    if (this.world) this.world.setLiveRoom(false);
     this.labels.clear();
     for (const b of this.beacons.values()) {
       b.visual?.setVisibility(false);
@@ -366,6 +394,11 @@ export class Game {
     this.lastTickMs = now;
     this.animTime += dt;
 
+    // The 3D world must be alive at ALL times (start screen, AR view, results) —
+    // never freeze the canvas just because the session hasn't started.
+    this.updateCamera(dt);
+    if (this.world) this.world.render();
+
     if (this.state === 'scanning' || this.state === 'arming') {
       this.sessionTimer += dt;
       if (this.sessionTimer >= SESSION_CAP_SEC) {
@@ -376,12 +409,10 @@ export class Game {
       const wall = Date.now();
       const t = this.animTime;
 
-      this.updateCamera(dt);
       this.updateDevices(wall);       // heavy estimate — gated internally
       this.updateBeaconVisuals(wall, t);
       this.hud.setCompass(this.headingNow());
       this.updateHUD(wall);           // gated internally
-      this.world.render();
     }
   }
 
@@ -415,7 +446,7 @@ export class Game {
 
     const eyeHeight = 1.45;
     const y = eyeHeight + bob;
-    this.world.setCamera({ x: px, y, z: pz, heading, pitch, roll });
+    this.world?.setCamera({ x: px, y, z: pz, heading, pitch, roll });
   }
 
   // ---------- devices ---------------------------------------------------------
@@ -462,7 +493,7 @@ export class Game {
     this.beacons.set(id, beacon);
 
     // discovery effects
-    this.world.pulseAt(this.currentPhoneX(), this.currentPhoneZ());
+    this.world?.pulseAt(this.currentPhoneX(), this.currentPhoneZ());
     this.ambience.ping();
   }
 
@@ -537,7 +568,7 @@ export class Game {
         b.points = 100 + (precision < 1.5 ? 50 : 0);
         this.score += b.points;
         this.captured++;
-        this.world.pulseAt(phone.x, phone.z);
+        this.world?.pulseAt(phone.x, phone.z);
         this.ambience.chime();
       }
 
@@ -568,7 +599,7 @@ export class Game {
         b.visual.setSelected(b.selected);
         b.visual.update(phone, t, true);
 
-        const screen = this.world.projectToScreen(g.x, 4.9, g.z);
+        const screen = this.world ? this.world.projectToScreen(g.x, 4.9, g.z) : null;
         this.labels.update(b.labelId, {
           name: b.name,
           distance: b.distance,
@@ -656,10 +687,12 @@ export class Game {
   }
 
   private createBeaconVisual(): BeaconVisual | null {
+    if (!this.world) return null;
     try { return new BeaconVisual(this.world.beaconLayer); } catch { return null; }
   }
 
   private createUnknownRing(): UnknownRing | null {
+    if (!this.world) return null;
     try { return new UnknownRing(this.world.beaconLayer); } catch { return null; }
   }
 
@@ -678,6 +711,7 @@ export class Game {
     this.demoPose?.dispose();
     this.stopCamera();
     this.ambience.dispose();
-    this.world.dispose();
+    this.world?.dispose();
+    this.world = null;
   }
 }
