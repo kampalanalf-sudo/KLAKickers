@@ -8,8 +8,9 @@
  */
 
 import { WorldRenderer } from '../world/scene';
-import { BleScanner, serviceName } from '../ble/scanner';
+import { serviceName } from '../ble/scanner';
 import type { BleAdvertisement } from '../ble/scanner';
+import { createScanner } from '../ble/native';
 import { RssEstimator } from '../core/signal';
 import { Trilateration } from '../core/trilateration';
 import { OrientationTracker } from '../ar/orientation';
@@ -61,7 +62,7 @@ export class Game {
 
   private hud: Hud;
   private world: WorldRenderer | null;
-  private scanner = new BleScanner();
+  private scanner = createScanner();
   private orientation: OrientationTracker;
   private motion = new MotionTracker();
   private demoPose: DemoPose | null = null;
