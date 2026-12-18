@@ -35,6 +35,7 @@ export class WorldRenderer {
   private isMobile: boolean;
 
   private clock = new THREE.Clock();
+  private contextLost = false;
 
   private readonly container: HTMLElement;
 
@@ -53,6 +54,18 @@ export class WorldRenderer {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.className = 'world-canvas';
     container.appendChild(this.renderer.domElement);
+
+    // Track WebGL context loss: mobile browsers (and some desktop) suspend the
+    // GPU while a native permission dialog is open or the tab backgrounds — we
+    // must not keep rendering a dead canvas. Game rebuilds the renderer.
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('webglcontextlost', (e: Event) => {
+      e.preventDefault();
+      this.contextLost = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+    });
 
     // Scene ---------------------------------------------------------------
     this.scene = new THREE.Scene();
@@ -401,7 +414,10 @@ export class WorldRenderer {
     pos.needsUpdate = true;
   }
 
+  get isContextLost(): boolean { return this.contextLost; }
+
   render(): void {
+    if (this.contextLost) return;      // canvas is dead; Game rebuilds it
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
     this.updatePulseRings(dt);
@@ -426,14 +442,16 @@ export class WorldRenderer {
 
   /** Project a world point to CSS pixel coordinates of the container. Returns null if behind camera. */
   projectToScreen(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
+    // honest behind-camera check in view space (camera looks down its local -Z)
+    const view = new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
+    const inFront = view.z < 0;
     const v = new THREE.Vector3(x, y, z).project(this.camera);
     const w = this.renderer.domElement.clientWidth;
     const h = this.renderer.domElement.clientHeight;
-    const inFront = v.z < 1;
     return {
       x: (v.x * 0.5 + 0.5) * w,
       y: (-v.y * 0.5 + 0.5) * h,
-      visible: inFront,
+      visible: inFront && v.z < 1 && Number.isFinite(v.x) && Number.isFinite(v.y),
     };
   }
 

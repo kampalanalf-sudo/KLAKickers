@@ -89,6 +89,24 @@ with the ✥ button, and it resets your dead-reckoned position.
 - **Distance is approximate.** RSSI is affected by walls, bodies, and the antenna's
   orientation — a real, honest estimate is shown, but it is never precise.
 
+
+## Building the Android APK (no Unity)
+
+An Android build is provided via **Capacitor** (`android/`) — the web app in an
+off-the-shelf native shell. The full status, prerequisites, build commands and
+honest runtime caveats are in [docs/ANDROID.md](docs/ANDROID.md). In this
+sandbox the APK could not be produced (no JDK/Android SDK).
+
+## Unity rebuild
+
+A Unity rebuild of the game is scaffolded under [`unity/`](unity/README.md).
+It is a **complete scaffold, not a verified build**: the pure logic
+(`Core/`, `Tests/EditMode/`) is a straight port of the web app, while the
+Unity-facing layers (`AR`, `World`, `UI`, `BLE`, `Game`) are written for Unity
+APIs but were authored without a Unity Editor — nothing in `unity/` has been
+compiled, run, or tested. BLE requires a native platform plugin; see
+`unity/README.md` for the honest status and the exact wiring needed.
+
 ## Project layout
 
 ```

@@ -8,8 +8,14 @@ const hudRoot = document.getElementById('hud') as HTMLElement;
 const game = new Game(worldRoot, labelContainer, hudRoot);
 game.attachScanner();
 
+let fatalLogged = false;
 function loop(now: number): void {
-  game.tick(now);
+  try {
+    game.tick(now);
+  } catch (err) {
+    // A single bad frame must never freeze the app — log once, keep going.
+    if (!fatalLogged) { fatalLogged = true; console.error('KLAKickers frame error:', err); }
+  }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
