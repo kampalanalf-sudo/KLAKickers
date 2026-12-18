@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d1d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KLAKickers" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="description" content="KLAKickers — a hyper-realistic AR world. Passively scan Bluetooth LE devices around you and plot their estimated distance, bearing and confidence in 3D." />
+  <title>KLAKickers — AR Proximity Hunt</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <script type="module" crossorigin src="./assets/index-HkyjyyXF.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BBjM9Lwe.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Live camera feed (AR backdrop), shown only when the camera is available -->
+    <div id="camera-feed" aria-hidden="true"></div>
+    <!-- 3D world (three.js canvas) + projected beacon labels -->
+    <div id="world-root">
+      <div id="beacon-labels" aria-hidden="true"></div>
+    </div>
+    <!-- HUD -->
+    <div id="hud"></div>
+  </div>
+</body>
+</html>
