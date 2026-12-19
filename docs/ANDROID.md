@@ -26,7 +26,36 @@ The following **CANNOT** happen inside the sandbox this scaffold was authored in
 - **No mobile device or emulator.** The BLE/motion/camera runtime paths
   have never been started on Android — they are code-reviewed, not executed.
 
-Everything below is the exact path to a working APK on a real machine.
+## Building the APK — GitHub Actions (recommended)
+
+This repository ships a GitHub Actions workflow
+(`.github/workflows/android.yml`) that builds the debug APK on
+GitHub-hosted runners without a local Android SDK:
+
+```
+actions/checkout@v4
+actions/setup-java@v5  (temurin JDK 21 — Capacitor 8.7.1 generates VERSION_21 Gradle targets)
+actions/setup-node@v4 (Node 22)
+Android SDK 36 cmdline tools via sdkmanager
+npm ci
+npm test           (23/23)
+npm run build
+npx cap sync android
+./gradlew assembleDebug
+actions/upload-artifact@v4  (artifact: app-debug.apk, 30-day retention)
+```
+
+**Status:** the workflow is committed and green as of this writing —
+the debug APK is uploaded as an artifact, downloadable from the
+[GitHub Actions run page](https://github.com/kampalanalf-sudo/KLAKickers/actions/runs/50488689957).
+It covers the debug build only (no signing, no Play Store release).
+The APK has never been installed or run on a device — the BLE/motion/
+camera runtime paths are still code-reviewed, never executed.
+
+## Building the APK locally (with a real machine)
+
+The following still requires a machine with JDK 21, Android SDK and Gradle
+(e.g. Android Studio):
 
 ## What you need (one-time)
 
