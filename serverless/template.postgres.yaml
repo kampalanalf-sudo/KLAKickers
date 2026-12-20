@@ -1,0 +1,71 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: KLAKickers — POST /sync/result with RDS Postgres persistence (reference)
+
+# Reference template for the RDS/Postgres backend.
+# Deploy: sam deploy --parameter-overrides RDS_HOST=<your-rds-hostname> — never
+# commit the hostname. The `pg` module must be bundled with the function
+# (cd serverless && npm install pg && sam build, or see docs/AWS.md).
+# RDS_HOST is a deploy-time parameter, not a file — never commit it.
+
+Parameters:
+  RDSHost:
+    Type: String
+    Description: Existing RDS Postgres instance hostname (private, never committed)
+  RDSPort:
+    Type: Number
+    Default: 5432
+  RDSUser:
+    Type: String
+    Default: postgres
+  RDSDB:
+    Type: String
+    Default: postgres
+  RDSRegion:
+    Type: String
+    Default: eu-north-1
+  SyncTable:
+    Type: String
+    Default: klakickers_sessions
+
+Resources:
+  SyncResultApi:
+    Type: AWS::Serverless::HttpApi
+
+  SyncResultFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: src/postgres-index.mjs
+      Runtime: nodejs20.x
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          RDS_HOST: !Ref RDSHost
+          RDS_PORT: !Ref RDSPort
+          RDS_USER: !Ref RDSUser
+          RDS_DB: !Ref RDSDB
+          SYNC_TABLE: !Ref SyncTable
+          AWS_REGION: !Ref RDSRegion
+      Policies:
+        - AWSLambdaBasicExecutionRole
+        - Version: '1'
+          Statement:
+            - Sid: GenerateDbAuthToken
+              Effect: Allow
+              Action: rds:GenerateDbAuthToken
+              Resource: '*'
+    Events:
+      SyncResult:
+        Type: HttpApi
+        Properties:
+          ApiId: !Ref SyncResultApi
+          Method: POST
+          Path: /sync/result
+
+Outputs:
+  SyncApiUrl:
+    Value: !Sub 'https://${SyncResultApi}.execute-api.${AWS::Region}.amazonaws.com/'
+  SyncTable:
+    Value: !Ref SyncTable

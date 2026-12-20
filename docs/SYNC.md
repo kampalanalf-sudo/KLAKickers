@@ -52,6 +52,14 @@ builds one redacted item, and writes it to DynamoDB with a 90-day TTL:
 - Idempotent: re-posting the same session overwrites the record.
 - `POST /sync/result` → `202`, anything else → `405`; wrong path → `404`; bad body → `400`.
 
+## Backend choices
+
+Two persistence backends, identical handlers/validation/redaction:
+
+- **DynamoDB** (default, fully serverless) — see `serverless/template.yaml` and `serverless/README.md`.
+- **RDS Postgres** (your existing instance) — see `serverless/template.postgres.yaml`
+  and `docs/AWS.md` §3b. Auth via short-lived auth tokens; no static DB password.
+
 ## Known limitations (spike, not production)
 
 - No auth — anyone with the URL can write. The schema captures no personal data,

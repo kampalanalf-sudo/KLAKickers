@@ -46,6 +46,51 @@ Table: `klakickers-sessions` (or the `SYNC_TABLE` env var)
   `ttl` passes. Without TTL every record persists forever.
 - Idempotent: a repeated POST of the same session overwrites the previous record.
 
+## Backend variants
+
+| Backend | Entry | Table | Deploy |
+|---|---|---|---|
+| DynamoDB (default, fully serverless) | `src/index.mjs` | `klakickers-sessions` (auto-created) | `serverless/template.yaml` |
+| RDS Postgres (your existing instance) | `src/postgres-index.mjs` | `klakickers_sessions` (you create it) | `serverless/template.postgres.yaml` |
+
+Both share `src/handler.mjs` (pure logic) + `src/validation.mjs`, so validation,
+response contract and redaction are identical. The payload, response shape and
+redaction contract in this README apply to both.
+
+### DynamoDB (default) — 90-day TTL
+
+The table is auto-provisioned by SAM (`template.yaml`, `TTLAttributeName: ttl`).
+
+### RDS Postgres (your existing instance)
+
+`src/postgres-index.mjs` wires `src/postgres-writer.mjs` (idempotent upsert) —
+auth via `rds:GenerateDbAuthToken` (short-lived token, no static password).
+Procedure:
+
+```sql
+-- once, in your database:
+CREATE TABLE IF NOT EXISTS klakickers_sessions (
+  install_id text NOT NULL,
+  session_id text NOT NULL,
+  duration_sec integer NOT NULL,
+  discovered integer NOT NULL,
+  captured integer NOT NULL,
+  score integer NOT NULL,
+  classifications jsonb NOT NULL DEFAULT '{}',
+  app_version text NOT NULL DEFAULT 'unknown',
+  source text NOT NULL DEFAULT 'unknown',
+  started_at timestamptz NOT NULL,
+  ttl bigint NOT NULL,
+  PRIMARY KEY (install_id, session_id)
+);
+```
+
+Deploy: `npm install pg && sam build --template-file template.postgres.yaml &&
+sam deploy --guided --parameter-overrides RDS_HOST=<your-hostname>` — the
+hostname must never be committed or passed in plain-text files.
+
+Retention: Postgres has no built-in TTL — schedule `DELETE FROM klakickers_sessions WHERE ttl < now_epoch LIMIT 1000` (EventBridge, cron, etc.).
+
 ## Deploy (reference — manual)
 
 ```bash
