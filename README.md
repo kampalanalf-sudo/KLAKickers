@@ -31,9 +31,14 @@ Game logic (capture/score/streaks) is deliberately modular and documented in
 
 - The app **never connects to or reads from any discovered BLE device** — it only
   observes the unauthenticated advertisements, and only while the page is open and
-  focused. Nothing is sent to any server; everything stays in the browser.
+  focused. Nothing is sent to any server by default; everything stays in the browser.
 - The BLE API is also the source of the real privacy controls: browsers only surface
   the devices the app asks to see.
+- **Optional cloud sync (off by default):** if you explicitly configure an HTTPS
+  endpoint, the app can POST a redacted, anonymous session record (duration, score,
+  captures, device-kind histogram — never names, positions, or location data) to a
+  small Lambda + DynamoDB backend you deploy yourself. See
+  [docs/SYNC.md](docs/SYNC.md). The default state is: no sync, no network request.
 
 ## Accuracy — what's real, what's estimated
 
@@ -98,6 +103,11 @@ Street View at all, simply don't create `local.config.js` (it's gitignored).
 **VPS render extension point** — optional, documented, off by default — see
 [docs/VPS.md](docs/VPS.md). Do not assume it works from this repo without
 verifying it on your own infrastructure.
+
+**Cloud session sync** — optional, documented, off by default — see
+[docs/SYNC.md](docs/SYNC.md). The reference Lambda + DynamoDB implementation lives
+in [`serverless/`](serverless/). It is a spike — deploy it yourself on your own AWS
+account before relying on it.
 
 ## Run it
 

@@ -24,3 +24,12 @@
 //   endpoint: 'https://your-vps.example.org/render-device',
 //   token: 'REPLACE_WITH_YOUR_TOKEN',
 // };
+
+// 3. OPTIONAL cloud sync of session results (POST /sync/result).
+//    Off by default — nothing is sent unless you explicitly set this. See
+//    docs/SYNC.md for the privacy contract and setup steps.
+// window.KLA_CLOUD = {
+//   apiUrl: 'https://your-api.example.org',   // HTTPS only
+//   syncEnabled: true,                         // REQUIRED — presence alone does not sync
+//   installId: 'your-random-install-id',       // optional; else a random one is created
+// };

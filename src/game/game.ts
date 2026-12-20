@@ -10,7 +10,8 @@
 import { WorldRenderer } from '../world/scene';
 import { serviceName } from '../ble/scanner';
 import type { BleAdvertisement } from '../ble/scanner';
-import { createScanner } from '../ble/native';
+import { createScanner, isNativePlatform } from '../ble/native';
+import { maybeSyncSession } from '../cloud/sync';
 import { RssEstimator } from '../core/signal';
 import { Trilateration } from '../core/trilateration';
 import { OrientationTracker } from '../ar/orientation';
@@ -430,6 +431,23 @@ export class Game {
       meanAccuracyM: meanAcc,
       meanConfidence: meanConf,
     };
+
+    // Opt-in cloud sync — silent, redacted, off by default. Never throws.
+    try {
+      const classifications: Record<string, number> = {};
+      for (const b of this.beacons.values()) {
+        const kind = b.rawName ? classifyDevice(b.rawName, b.appearance) : 'generic';
+        classifications[kind] = (classifications[kind] ?? 0) + 1;
+      }
+      void maybeSyncSession({
+        durationSec: duration,
+        discovered: n,
+        captured: this.captured,
+        score: this.score,
+        classifications,
+        source: isNativePlatform() ? 'android' : 'web',
+      });
+    } catch { /* sync must never disturb the game */ }
 
     this.hud.showResults(stats);
   }
