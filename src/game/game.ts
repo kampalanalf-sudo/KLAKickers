@@ -124,6 +124,7 @@ export class Game {
       onSelectDevice: (id) => this.selectDevice(id),
       onRestart: () => void this.restart(),
       onEnvToggle: () => this.toggleBackdrop(),
+      onRetryCamera: () => void this.retryCamera(),
     });
     this.orientation = new OrientationTracker();
     this.labels = new BeaconLabels(labelContainer);
@@ -172,18 +173,20 @@ export class Game {
     this.hud.setScanStatus('ARMING…');
     this.hud.setChips('pending', 'pending', 'pending');
 
-    await this.ambience.start();
+    // Camera FIRST — the permission prompt is tied to the Begin Scan user gesture.
+    // Anything delayed behind a 6-second timeout can expire the activation window,
+    // so the prompt never appears.
+    await this.withTimeout(this.setupCamera(), 6000);
 
     // Sensors (iOS permission flows) — hard-capped so a hanging prompt can't freeze the session
     await this.withTimeout(this.ensureMotionPermissions(), 6000);
-
-    // Camera (AR overlay) — hard-capped; camera failure must not block the world
-    await this.withTimeout(this.setupCamera(), 6000);
 
     // BLE scan
     try {
       await this.scanner.start();
     } catch { /* handled via status */ }
+
+    await this.ambience.start();
 
     // orientation listener only when not in demo mode
     if (!this.demoMode) {
@@ -306,6 +309,29 @@ export class Game {
     }
     // live-camera mode: hide the fictional 3D world (keep beacons/rings)
     if (this.world) this.world.setLiveRoom(this.cameraActive);
+  }
+
+  /** Re-request camera permission — runs synchronously with a HUD user gesture.
+   *  Toggle: if the camera is up, stop it (fall back to the dusk world). */
+  private async retryCamera(): Promise<void> {
+    if (this.cameraActive) {
+      this.stopCamera();
+      if (this.world) this.world.setLiveRoom(false);
+      this.hud.setChips(
+        this.scanner.status === 'scanning' ? 'ok' : 'off',
+        'off',
+        this.demoMode || this.sensorsGranted || this.orientation.hasRealData || this.motion.hasRealData ? 'ok' : 'warn',
+      );
+      this.hud.setScanStatus('CAMERA STOPPED');
+      return;
+    }
+    await this.setupCamera();
+    this.hud.setChips(
+      this.scanner.status === 'scanning' ? 'ok' : 'off',
+      this.cameraActive ? 'ok' : 'off',
+      this.demoMode || this.sensorsGranted || this.orientation.hasRealData || this.motion.hasRealData ? 'ok' : 'warn',
+    );
+    this.hud.setScanStatus(this.cameraActive ? 'SCANNING…' : 'CAMERA UNAVAILABLE');
   }
 
   private stopCamera(): void {

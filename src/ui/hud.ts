@@ -40,6 +40,8 @@ export interface HudCallbacks {
   onRestart: () => void;
   /** Called when the user taps the ENV toggle — cycles AUTO → PROCEDURAL → DAY → NIGHT. */
   onEnvToggle: () => void;
+  /** Called when the user taps the camera button — re-request camera permission. */
+  onRetryCamera: () => void;
 }
 
 const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -98,6 +100,7 @@ export class Hud {
   private demoBtn!: HTMLButtonElement;
   private stopBtn!: HTMLButtonElement;
   private envBtn!: HTMLButtonElement;
+  private camBtn!: HTMLButtonElement;
 
   // results
   private resultsScreen!: HTMLElement;
@@ -182,6 +185,7 @@ export class Hud {
       <div id="controls" class="controls" data-ui hidden>
         <button id="btn-recenter" class="btn-icon" title="Recenter &amp; reset">◈</button>
         <button id="btn-demo" class="btn-icon" title="Toggle demo pose (desktop)">✥</button>
+        <button id="btn-cam" class="btn-icon" title="Retry camera (retry permission)">◎</button>
         <button id="btn-env" class="btn-icon" title="Environment: cycle AUTO → PROCEDURAL → DAY → NIGHT">🌆</button>
         <button id="btn-mute" class="btn-icon" title="Mute">◉</button>
         <button id="btn-stop" class="btn-icon btn-stop" title="Stop scan">■</button>
@@ -225,6 +229,7 @@ export class Hud {
     this.demoBtn = this.root.querySelector('#btn-demo')!;
     this.stopBtn = this.root.querySelector('#btn-stop')!;
     this.envBtn = this.root.querySelector('#btn-env')!;
+    this.camBtn = this.root.querySelector('#btn-cam')!;
 
     this.resultsScreen = this.root.querySelector('#results-screen')!;
 
@@ -235,6 +240,7 @@ export class Hud {
     this.muteBtn.addEventListener('click', () => this.cb.onMute());
     this.stopBtn.addEventListener('click', () => this.cb.onStop());
     this.envBtn.addEventListener('click', () => this.cb.onEnvToggle());
+    this.camBtn.addEventListener('click', () => this.cb.onRetryCamera());
     this.root.querySelector('#results-again')!.addEventListener('click', () => this.cb.onRestart());
 
     // Build compass tick strips, three copies for seamless wrap.
