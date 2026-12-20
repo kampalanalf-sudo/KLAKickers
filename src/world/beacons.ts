@@ -25,6 +25,8 @@ export class BeaconVisual {
   selected = false;
   /** 0..1 distance-based visibility fade (1 = full). Set by the game loop. */
   fade = 1;
+  /** True when the device is NOT yet located (trilaterated) — no direction is invented. */
+  unlocated = false;
 
   private haloTex: THREE.CanvasTexture;
 
@@ -94,6 +96,22 @@ export class BeaconVisual {
     this.deviceSprite.setFade(this.fade);
   }
 
+  /** Marker state for a NOT-yet-located device — honest: shows that a device
+   *  exists, hides the signal line (no known endpoints), dims the halo. */
+  setUnlocatedMarker(v: boolean): void {
+    if (this.unlocated === v) return;
+    this.unlocated = v;
+    this.line.visible = !v;
+    this.pulseSprite.visible = !v;
+    if (v) {
+      this.coreSprite.material.opacity = 0.28;
+      this.ringMat.opacity = 0.35;
+    } else {
+      this.coreSprite.material.opacity = 0.55;
+      this.ringMat.opacity = 0.85;
+    }
+  }
+
   setColor(hex: number): void {
     const hexColor = new THREE.Color(hex);
     this.ringMat.color.set(hexColor);
@@ -136,10 +154,10 @@ export class BeaconVisual {
     this.deviceSprite.sprite.position.y = 2.6 + bob;
     this.coreSprite.position.y = 2.6 + bob;
     this.coreSprite.scale.setScalar((3.15 + pulse * 0.55) * (0.55 + 0.45 * f));
-    (this.coreSprite.material as THREE.SpriteMaterial).opacity = (this.captured ? 0.35 : this.selected ? 0.85 : 0.55) * (0.3 + 0.7 * f);
-    this.ringMat.opacity = (this.captured ? 0.5 : (this.selected ? 1.0 : 0.55 + pulse * 0.3)) * (0.4 + 0.6 * f);
+    (this.coreSprite.material as THREE.SpriteMaterial).opacity = (this.captured ? 0.35 : this.selected ? 0.85 : 0.55) * (0.3 + 0.7 * f) * (this.unlocated ? 0.55 : 1);
+    this.ringMat.opacity = (this.captured ? 0.5 : (this.selected ? 1.0 : 0.55 + pulse * 0.3)) * (0.4 + 0.6 * f) * (this.unlocated ? 0.5 : 1);
 
-    if (!positionValid) {
+    if (!positionValid || this.unlocated) {
       this.line.visible = false;
       this.pulseSprite.visible = false;
       return;

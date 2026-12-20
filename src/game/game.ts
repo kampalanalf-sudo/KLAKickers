@@ -687,6 +687,7 @@ export class Game {
         g.x += (b.position.x - g.x) * 0.18;
         g.z += (b.position.z - g.z) * 0.18;
         b.visual.setVisibility(true);
+        b.visual.setUnlocatedMarker(false);
         b.visual.setCaptured(b.captured);
         b.visual.setSelected(b.selected);
         // distance-fade: far beacons stay visible but dim — never pop in at full brightness
@@ -707,8 +708,19 @@ export class Game {
           txAssumed: b.txAssumed,
         }, screen);
       } else {
-        b.visual?.setVisibility(false);
-        if (b.unknownRing && !positionKnown && b.distance !== null && now - b.lastSeen < 8000) {
+        // Device discovered but NOT located yet (stationary / not enough samples).
+        // Show an honest presence marker: no direction is ever invented — the anchor
+        // sits at the phone, labelled "locating…", and the ring at the estimate.
+        if (b.visual) {
+          const g = b.visual.group.position;
+          g.x += (phone.x - g.x) * 0.25;
+          g.z += (phone.z - g.z) * 0.25;
+          b.visual.setVisibility(true);
+          b.visual.setUnlocatedMarker(true);
+          b.visual.setDistanceFade(0.5);
+          b.visual.update(phone, t, true);
+        }
+        if (b.unknownRing && b.distance !== null && now - b.lastSeen < 8000) {
           b.unknownRing.place(phone.x, phone.z);
           b.unknownRing.setRadius(b.distance);
           b.unknownRing.setVisibility(true);
@@ -766,7 +778,9 @@ export class Game {
     const sel = this.beacons.get(this.selectedId ?? '');
     if (sel) {
       const dist = sel.distance === null ? '—' : sel.distance < 1 ? `${Math.round(sel.distance * 100)}cm` : `${sel.distance.toFixed(1)}m`;
-      this.hud.setReticleLabel(sel.captured ? `${sel.name} · CAPTURED` : `${sel.name} · ${dist}`);
+      this.hud.setReticleLabel(sel.captured ? `${sel.name} · CAPTURED`
+        : sel.position ? `${sel.name} · ${dist}`
+        : `${sel.name} · ${dist} · locating — walk to locate`);
     } else {
       this.hud.setReticleLabel('');
     }
