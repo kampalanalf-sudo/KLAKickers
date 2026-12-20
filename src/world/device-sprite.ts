@@ -77,7 +77,7 @@ export class DeviceSprite {
       alphaMap: circularAlpha(),
       opacity: 1,
     }));
-    this.sprite.scale.set(2.1, 2.1, 1);
+    this.sprite.scale.set(1.0, 1.0, 1);
     this.sprite.renderOrder = 20;
     parent.add(this.sprite);
   }
@@ -127,15 +127,16 @@ export class DeviceSprite {
     this.applyScale();
   }
 
-  /** Scale in world units (uniform). */
-  setScale(s: number): void {
-    this.scale = Math.max(0.2, s);
+  /** World-width diameter of the icon as a fixed overlay — kept modest so the
+   *  hologram reads as an AR marker, never a screen-covering blob. */
+  setScale(worldUnits: number): void {
+    this.scale = Math.max(0.2, worldUnits);
     this.applyScale();
   }
 
   private applyScale(): void {
     const m = this.sprite.material as THREE.SpriteMaterial;
-    const s = 2.1 * this.scale;
+    const s = this.scale;
     this.sprite.scale.set(s, s, 1);
     m.opacity = 0.35 + 0.65 * this.fade;
   }

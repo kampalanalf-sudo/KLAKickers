@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {
   classifyDevice,
   deviceImageUrl,
+  displayNameFor,
+  isSpiroBike,
 } from '../src/core/device-type.ts';
 
 test('classifyDevice maps names to the closest rendered device class', () => {
@@ -35,4 +37,20 @@ test('deviceImageUrl produces the file path used by the sprite loader', () => {
   assert.equal(deviceImageUrl('watch'), 'devices/watch.png');
   assert.equal(deviceImageUrl('earbuds'), 'devices/earbuds.png');
   assert.equal(deviceImageUrl('generic'), 'devices/generic.png');
+});
+
+test('T-prefixed names render as SPIRO EV BIKE', () => {
+  // Any BLE device whose name begins with "T" displays as SPIRO EV BIKE.
+  assert.equal(isSpiroBike('T1 Bike'), true);
+  assert.equal(isSpiroBike('tracker'), true);   // literal T-rule wins
+  assert.equal(isSpiroBike('watch'), false);
+  assert.equal(isSpiroBike(null), false);
+  assert.equal(classifyDevice('T1', null), 'spiro');
+  assert.equal(classifyDevice('Tracker Ultra', null), 'spiro');  // T-rule precedes keyword match
+  assert.equal(classifyDevice('tracker', null), 'spiro');
+  assert.equal(deviceImageUrl('spiro'), 'devices/spiro-bike.png');
+  assert.equal(displayNameFor('T1 Bike'), 'SPIRO EV BIKE');
+  assert.equal(displayNameFor('TRAVELLER'), 'SPIRO EV BIKE');
+  assert.equal(displayNameFor('watch'), 'watch');
+  assert.equal(displayNameFor(null), 'Unknown');
 });

@@ -18,7 +18,7 @@ import { MotionTracker } from '../ar/motion';
 import { DemoPose } from '../ar/demo';
 import { BeaconVisual, UnknownRing } from '../world/beacons';
 import { Backdrop } from '../world/backdrop';
-import { classifyDevice, deviceImageUrl } from '../core/device-type';
+import { classifyDevice, deviceImageUrl, displayNameFor } from '../core/device-type';
 import { Hud } from '../ui/hud';
 import type { DeviceRow, SessionStats } from '../ui/hud';
 import { BeaconLabels } from '../ui/labels';
@@ -34,6 +34,9 @@ export type GameState = 'idle' | 'arming' | 'scanning' | 'results';
 
 interface Beacon {
   id: string;
+  /** Raw BLE name as reported (used for classification + image). */
+  rawName: string | null;
+  /** Display name — device names beginning with "T" render as SPIRO EV BIKE. */
   name: string;
   badge: string | null;
   appearance: number | null;
@@ -563,7 +566,11 @@ export class Game {
     if (this.beacons.has(id)) {
       const b = this.beacons.get(id)!;
       // refresh name/badge if better data arrives
-      if (name && name !== b.name) b.name = name;
+      if (name && name !== b.rawName) {
+        b.rawName = name;
+        b.name = displayNameFor(name);
+        b.visual?.setDeviceImage(deviceImageUrl(classifyDevice(name, b.appearance)));
+      }
       if (service && !b.badge) b.badge = service;
       return;
     }
@@ -573,13 +580,15 @@ export class Game {
     const labelId = `beacon-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     this.labels.ensure(labelId);
 
+    const rawName = name ?? null;
     // AI-rendered image: unnamed devices get the human avatar, named devices
     // get the closest-matching rendered device class (representative, labelled as such).
-    visual?.setDeviceImage(name ? deviceImageUrl(classifyDevice(name, appearance)) : 'devices/avatar-human.png');
+    visual?.setDeviceImage(rawName ? deviceImageUrl(classifyDevice(rawName, appearance)) : 'devices/avatar-human.png');
 
     const beacon: Beacon = {
       id,
-      name: name ?? 'Unknown',
+      rawName,
+      name: rawName ? displayNameFor(rawName) : 'Unknown',
       badge,
       appearance,
       estimator: new RssEstimator(48),
@@ -607,7 +616,8 @@ export class Game {
 
     // discovery effects
     this.world?.pulseAt(this.currentPhoneX(), this.currentPhoneZ());
-    this.ambience.ping();
+    this.ambience.discovery();
+    try { navigator.vibrate?.(18); } catch { /* not supported */ }
   }
 
   private removeBeacon(b: Beacon): void {
@@ -628,9 +638,10 @@ export class Game {
     b.lastSeen = Date.now();
     b.lastRssi = ad.rssi;
     b.lastTx = ad.txPower;
-    if (ad.name && ad.name !== b.name) {
-      b.name = ad.name;
-      b.visual?.setDeviceImage(deviceImageUrl(classifyDevice(b.name, b.appearance)));
+    if (ad.name && ad.name !== b.rawName) {
+      b.rawName = ad.name;
+      b.name = displayNameFor(ad.name);
+      b.visual?.setDeviceImage(deviceImageUrl(classifyDevice(ad.name, b.appearance)));
     }
     // update badge if we have uuids
     if (ad.uuids.length) {
@@ -719,9 +730,11 @@ export class Game {
         // distance-fade: far beacons stay visible but dim — never pop in at full brightness
         const dist = b.distance ?? Math.hypot(b.position.x - phone.x, b.position.z - phone.z);
         b.visual.setDistanceFade(dist < 14 ? 1 : dist < 40 ? 1 - ((dist - 14) / 26) * 0.55 : 0.35);
+        // AR overlay sizing: modest, screen-constant icon — never a blob over the camera
+        b.visual.setOverlayScale(Math.min(1.7, Math.max(0.45, dist * 0.30)));
         b.visual.update(phone, t, true);
 
-        const screen = this.world ? this.world.projectToScreen(g.x, 4.9, g.z) : null;
+        const screen = this.world ? this.world.projectToScreen(g.x, 3.3, g.z) : null;
         this.labels.update(b.labelId, {
           name: b.name,
           distance: b.distance,
@@ -737,14 +750,13 @@ export class Game {
         // Device discovered but NOT located yet (stationary / not enough samples).
         // Show an honest presence marker: no direction is ever invented — the anchor
         // sits at the phone, labelled "locating…", and the ring at the estimate.
+        // An unlocated device is honestly "somewhere" — no sprite, no halo, no signal line.
+        // The unknown ring (with the estimated range) and the "locating…" reticle/list label
+        // carry the state; nothing in-world claims a direction that doesn't exist.
         if (b.visual) {
-          const g = b.visual.group.position;
-          g.x += (phone.x - g.x) * 0.25;
-          g.z += (phone.z - g.z) * 0.25;
-          b.visual.setVisibility(true);
           b.visual.setUnlocatedMarker(true);
-          b.visual.setDistanceFade(0.5);
-          b.visual.update(phone, t, true);
+          b.visual.setDistanceFade(0.35);
+          b.visual.setVisibility(false);
         }
         if (b.unknownRing && b.distance !== null && now - b.lastSeen < 8000) {
           b.unknownRing.place(phone.x, phone.z);

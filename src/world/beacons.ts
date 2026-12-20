@@ -27,6 +27,8 @@ export class BeaconVisual {
   fade = 1;
   /** True when the device is NOT yet located (trilaterated) — no direction is invented. */
   unlocated = false;
+  /** World-units icon diameter (AR-overlay sizing). */
+  overlayScale = 1.0;
 
   private haloTex: THREE.CanvasTexture;
 
@@ -38,8 +40,8 @@ export class BeaconVisual {
       map: this.haloTex, color: 0x9fe8ff, transparent: true, opacity: 0.55,
       depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     }));
-    this.coreSprite.position.y = 2.6;
-    this.coreSprite.scale.setScalar(3.4);
+    this.coreSprite.position.y = 2.1;
+    this.coreSprite.scale.setScalar(1.45);
     this.group.add(this.coreSprite);
 
     // Ground ring (capture)
@@ -70,8 +72,8 @@ export class BeaconVisual {
 
     // AI-rendered device image — sits at the center of the halo.
     this.deviceSprite = new DeviceSprite(this.group);
-    this.deviceSprite.sprite.position.set(0, 2.6, 0);
-    this.deviceSprite.setScale(1.15);   // ~2.4 world units (2.1 base × 1.15)
+    this.deviceSprite.sprite.position.set(0, 2.1, 0);
+    this.deviceSprite.setScale(1.0);
 
     parent.add(this.group);
   }
@@ -94,6 +96,13 @@ export class BeaconVisual {
   setDistanceFade(f: number): void {
     this.fade = Number.isFinite(f) ? Math.max(0, Math.min(1, f)) : 1;
     this.deviceSprite.setFade(this.fade);
+  }
+
+  /** Set the AR-overlay icon size — the sprite + halo track the same world scale. */
+  setOverlayScale(worldUnits: number): void {
+    this.overlayScale = Math.max(0.3, worldUnits);
+    this.deviceSprite.setScale(this.overlayScale);
+    this.coreSprite.scale.setScalar(this.overlayScale * 1.45);
   }
 
   /** Marker state for a NOT-yet-located device — honest: shows that a device
@@ -151,9 +160,9 @@ export class BeaconVisual {
 
     // Floating device image: gentle bob + halo breathing
     const bob = Math.sin(t * 1.35) * 0.14;
-    this.deviceSprite.sprite.position.y = 2.6 + bob;
-    this.coreSprite.position.y = 2.6 + bob;
-    this.coreSprite.scale.setScalar((3.15 + pulse * 0.55) * (0.55 + 0.45 * f));
+    this.deviceSprite.sprite.position.y = 2.1 + bob;
+    this.coreSprite.position.y = 2.1 + bob;
+    this.coreSprite.scale.setScalar(this.overlayScale * 1.45 * (0.9 + pulse * 0.2) * (0.55 + 0.45 * f));
     (this.coreSprite.material as THREE.SpriteMaterial).opacity = (this.captured ? 0.35 : this.selected ? 0.85 : 0.55) * (0.3 + 0.7 * f) * (this.unlocated ? 0.55 : 1);
     this.ringMat.opacity = (this.captured ? 0.5 : (this.selected ? 1.0 : 0.55 + pulse * 0.3)) * (0.4 + 0.6 * f) * (this.unlocated ? 0.5 : 1);
 
