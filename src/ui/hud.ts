@@ -38,6 +38,8 @@ export interface HudCallbacks {
   onDemoDone: () => void;
   onSelectDevice: (id: string) => void;
   onRestart: () => void;
+  /** Called when the user taps the ENV toggle — cycles AUTO → PROCEDURAL → DAY → NIGHT. */
+  onEnvToggle: () => void;
 }
 
 const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -95,6 +97,7 @@ export class Hud {
   private recenterBtn!: HTMLButtonElement;
   private demoBtn!: HTMLButtonElement;
   private stopBtn!: HTMLButtonElement;
+  private envBtn!: HTMLButtonElement;
 
   // results
   private resultsScreen!: HTMLElement;
@@ -179,6 +182,7 @@ export class Hud {
       <div id="controls" class="controls" data-ui hidden>
         <button id="btn-recenter" class="btn-icon" title="Recenter &amp; reset">◈</button>
         <button id="btn-demo" class="btn-icon" title="Toggle demo pose (desktop)">✥</button>
+        <button id="btn-env" class="btn-icon" title="Environment: cycle AUTO → PROCEDURAL → DAY → NIGHT">🌆</button>
         <button id="btn-mute" class="btn-icon" title="Mute">◉</button>
         <button id="btn-stop" class="btn-icon btn-stop" title="Stop scan">■</button>
       </div>
@@ -220,6 +224,7 @@ export class Hud {
     this.recenterBtn = this.root.querySelector('#btn-recenter')!;
     this.demoBtn = this.root.querySelector('#btn-demo')!;
     this.stopBtn = this.root.querySelector('#btn-stop')!;
+    this.envBtn = this.root.querySelector('#btn-env')!;
 
     this.resultsScreen = this.root.querySelector('#results-screen')!;
 
@@ -229,6 +234,7 @@ export class Hud {
     this.demoBtn.addEventListener('click', () => this.cb.onDemoToggle());
     this.muteBtn.addEventListener('click', () => this.cb.onMute());
     this.stopBtn.addEventListener('click', () => this.cb.onStop());
+    this.envBtn.addEventListener('click', () => this.cb.onEnvToggle());
     this.root.querySelector('#results-again')!.addEventListener('click', () => this.cb.onRestart());
 
     // Build compass tick strips, three copies for seamless wrap.
@@ -323,6 +329,11 @@ export class Hud {
     // center the heading tick inside the 240px lens (copy 1)
     this.compassTicks.style.transform = `translateX(${120 - (360 + h) * pxPerDeg}px)`;
     this.headingReadout.textContent = `${cardinalFromBearing(h)} · ${Math.round(h)}°`;
+  }
+
+  /** Reflect the active backdrop mode on the ENV button. */
+  setEnvLabel(modeLabel: string): void {
+    this.envBtn.textContent = modeLabel;
   }
 
   setReticleLabel(text: string): void {

@@ -32,7 +32,11 @@ export class WorldRenderer {
   private dustCount = 520;
   private stars: THREE.Points;
   private sunSprite: THREE.Sprite;
+  private terrain: THREE.Mesh = new THREE.Mesh();
+  private props: THREE.Group = new THREE.Group();
   private isMobile: boolean;
+  private backdropActive = false;
+  private liveRoomActive = false;
 
   private clock = new THREE.Clock();
   private contextLost = false;
@@ -45,7 +49,13 @@ export class WorldRenderer {
     this.isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches;
 
     // Renderer ------------------------------------------------------------
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      alpha: true,
+      premultipliedAlpha: false,
+    });
+    this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.7 : 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
@@ -53,6 +63,7 @@ export class WorldRenderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.className = 'world-canvas';
+    this.renderer.domElement.style.background = 'transparent';
     container.appendChild(this.renderer.domElement);
 
     // Track WebGL context loss: mobile browsers (and some desktop) suspend the
@@ -120,10 +131,10 @@ export class WorldRenderer {
     this.worldGroup.add(this.stars);
 
     // Terrain + props --------------------------------------------------------
-    const terrain = this.buildTerrain();
-    this.worldGroup.add(terrain);
-    const props = this.buildProps();
-    this.worldGroup.add(props);
+    this.terrain = this.buildTerrain();
+    this.worldGroup.add(this.terrain);
+    this.props = this.buildProps();
+    this.worldGroup.add(this.props);
 
     this.scene.add(this.worldGroup);
 
@@ -378,6 +389,7 @@ export class WorldRenderer {
 
   /** Trigger a scan pulse ring at the phone position. */
   pulseAt(x: number, z: number): void {
+    if (this.backdropActive) return;
     const ring = this.scanRings.find(r => !r.visible);
     if (!ring) return;
     ring.visible = true;
@@ -429,7 +441,29 @@ export class WorldRenderer {
 
   /** Live-camera mode: hide the fictional world, keep only beacons/rings. */
   setLiveRoom(on: boolean): void {
-    this.worldGroup.visible = !on;
+    this.liveRoomActive = on;
+    this.applyVisibility();
+  }
+
+  /**
+   * Backdrop mode: replace the fictional dusk world with a real backdrop image
+   * (baked day/night photo or user-configured Google Street View). Hides the
+   * sky/sun/stars/terrain/props/dust and the capture ring; beacons keep rendering.
+   */
+  setBackdropActive(on: boolean): void {
+    if (this.backdropActive === on) return;
+    this.backdropActive = on;
+    this.applyVisibility();
+    this.groundRing.visible = !on;
+    for (const ring of this.scanRings) if (on) ring.visible = false;
+    this.scene.fog = on ? null : new THREE.FogExp2(0x1a1626, 0.0048);
+  }
+
+  get isBackdropActive(): boolean { return this.backdropActive; }
+
+  /** worldGroup must hide in BOTH live-room and backdrop modes. */
+  private applyVisibility(): void {
+    this.worldGroup.visible = !this.liveRoomActive && !this.backdropActive;
   }
 
   resize = (): void => {

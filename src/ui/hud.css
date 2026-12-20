@@ -64,9 +64,35 @@ html, body {
 #world-root {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   overflow: hidden;
   background: var(--bg);
+}
+
+/* Day/night "real place" backdrop — baked photo or configured Street View.
+   The world canvas (transparent when active) renders beacons on top. */
+#backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: none;
+  overflow: hidden;
+  background: #0b0d1d;
+  pointer-events: none;
+}
+#backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+#backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgba(6, 8, 18, 0.42) 0%, transparent 24%, transparent 72%, rgba(6, 8, 18, 0.5) 100%),
+    radial-gradient(ellipse 110% 88% at 50% 50%, transparent 58%, rgba(6, 8, 18, 0.4) 100%);
 }
 #world-root .world-canvas {
   position: absolute;
@@ -622,6 +648,12 @@ html, body {
   gap: 10px;
 }
 .controls [data-ui] { pointer-events: auto; }
+.btn-icon#btn-env {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  font-family: ui-monospace, 'SF Mono', 'Menlo', monospace;
+}
+
 .btn-icon {
   width: 52px;
   height: 52px;

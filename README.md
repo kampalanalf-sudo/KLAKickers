@@ -48,10 +48,56 @@ Game logic (capture/score/streaks) is deliberately modular and documented in
 | Bearing / direction | The browser cannot measure a device's bearing directly. Instead the app integrates the phone's dead-reckoned position (compass yaw + accelerometer step detection) and solves each device's 3D position as a **least-squares trilateration** over its RSSI radius history — the best achievable without an AR depth sensor. Reported with a confidence dot (green ≥ 0.66, amber ≥ 0.4, red below). | ±1–3 m over a walked path; no bearing shown until enough samples exist |
 | Camera alignment | Device orientation is used on a best-effort basis (compass heading → yaw; beta/gamma → pitch/roll, clamped). Real AR alignment in browsers is approximate — the demo-pose toggle lets you set the world exactly. | visual |
 
-The AR view shows beacons as holographic columns anchored to the best position estimate;
-while a device is insufficiently located, no direction is invented — a dashed ground
-ring at the estimated distance is shown instead, with the label asking you to **walk
-the space** (the more the phone moves, the better the trilateration converges).
+The AR view shows each device as a floating **AI-rendered sprite** (or the human
+avatar for unnamed devices) anchored to the best position estimate; while a device
+is insufficiently located, no direction is invented — a dashed ground ring at the
+estimated distance is shown instead, with the label asking you to **walk the space**
+(the more the phone moves, the better the trilateration converges).
+
+### Device rendering (honest)
+
+Every beacon shows one of two sprites at its center:
+
+- **Unnamed device** → a holographic human-avatar sprite. Missing names are never
+  fabricated; the avatar makes the "device we can't identify" visible instead of
+  producing a meaningless glowing column.
+- **Named device** → a 3D AI-rendered image of the *closest matching device class*
+  (smart watch → a watch-style render, earbuds → earbuds-style render, phone →
+  phone-style render, etc.). These are **representative renders of a typical
+  device of that class** — the BLE advertisement exposes only the name and class
+  hints, never the exact SKU — so they are never presented as a scan of your
+  specific device model. If a render can't load, a procedural placeholder disc
+  appears (never a blank sprite).
+
+### Day/night environment (real place)
+
+The world backdrop is not fixed dusk. It switches by time of day:
+
+- **Day (06:30–19:30 local)** → a daytime photo — baked day photo by default,
+  or your own **Google Street View** image if you configure one (below).
+- **Night (19:30–06:30 local)** → a night photo.
+- **AUTO** (default) → time-of-day switch; **PROCEDURAL** → the fictional dusk
+  world; **DAY** / **NIGHT** → force one photo.
+- **Live camera always wins** — the real room stays the world once the camera is up.
+
+Toggle with the **ENV button** (bottom controls): AUTO → PROCEDURAL → DAY → NIGHT.
+
+**Street View / exact-place background (operator-supplied):** copy
+`public/local.config.example.js` to `public/local.config.js` and set your own
+coordinates and API key:
+
+```js
+window.KLA_MAPS = { lat: 0.0, lng: 0.0, key: 'YOUR_GOOGLE_MAPS_API_KEY' };
+```
+
+The daytime backdrop becomes an actual Google Street View image locked to the
+phone's heading. **No coordinates are hardcoded or inferred anywhere** — without
+the config the app falls back to the baked day/night photos. If you don't want
+Street View at all, simply don't create `local.config.js` (it's gitignored).
+
+**VPS render extension point** — optional, documented, off by default — see
+[docs/VPS.md](docs/VPS.md). Do not assume it works from this repo without
+verifying it on your own infrastructure.
 
 ## Run it
 
@@ -59,7 +105,7 @@ the space** (the more the phone moves, the better the trilateration converges).
 npm install
 npm run dev      # dev server on 0.0.0.0:5173
 npm run build    # type-check + production bundle
-npm test         # unit tests for the core math (23 assertions)
+npm test         # unit tests for the core math (28 assertions)
 npm run icons    # regenerate PWA icons (pure node, optional)
 ```
 
@@ -115,6 +161,8 @@ compiled, run, or tested. BLE requires a native platform plugin; see
 ```
 index.html
 public/manifest.json, icons/       # PWA shell (installable, fullscreen)
+public/devices/                    # AI-rendered device sprites (representative)
+public/backdrop/                   # baked day/night environment photos
 src/
   main.ts                          # boot + per-frame loop
   core/                            # pure, unit-tested math — no DOM / three
@@ -122,6 +170,7 @@ src/
     signal.ts                      # RSSI → distance + uncertainty + smoothing
     trilateration.ts               # incremental least-squares 3D solve
     steps.ts                       # accelerometer step detection
+    device-type.ts                 # name/appearance → rendered device kind
   ble/scanner.ts                   # Web Bluetooth wrapper (passive scan)
   ar/                              # camera model
     orientation.ts                 # device orientation → camera pose
@@ -129,7 +178,9 @@ src/
     demo.ts                        # desktop demo pose (real sensors off)
   world/                           # three.js scene
     scene.ts                       # environment: sky, sun, terrain, props, dust
-    beacons.ts                     # hologram beacons + dashed signal path
+    beacons.ts                     # device-sprite beacons + dashed signal path
+    device-sprite.ts               # async AI-image loader + fallback disc
+    backdrop.ts                    # day/night "real place" backdrop policy
     textures.ts                    # procedural canvas textures (zero assets)
   game/game.ts                     # orchestrator: arm → track → capture → results
   ui/

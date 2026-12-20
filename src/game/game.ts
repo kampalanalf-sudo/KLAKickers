@@ -17,6 +17,8 @@ import { OrientationTracker } from '../ar/orientation';
 import { MotionTracker } from '../ar/motion';
 import { DemoPose } from '../ar/demo';
 import { BeaconVisual, UnknownRing } from '../world/beacons';
+import { Backdrop } from '../world/backdrop';
+import { classifyDevice, deviceImageUrl } from '../core/device-type';
 import { Hud } from '../ui/hud';
 import type { DeviceRow, SessionStats } from '../ui/hud';
 import { BeaconLabels } from '../ui/labels';
@@ -72,6 +74,7 @@ export class Game {
   private ambience = new Ambience();
   private beacons = new Map<string, Beacon>();
   private selectedId: string | null = null;
+  private backdrop: Backdrop | null = null;
 
   private demoMode = false;
   private cameraStream: MediaStream | null = null;
@@ -94,6 +97,7 @@ export class Game {
     worldRoot: HTMLElement,
     labelContainer: HTMLElement,
     hudRoot: HTMLElement,
+    backdropRoot?: HTMLElement | null,
   ) {
     this.worldRoot = worldRoot;
     this.labelContainer = labelContainer;
@@ -119,9 +123,24 @@ export class Game {
       onDemoDone: () => this.toggleDemo(),
       onSelectDevice: (id) => this.selectDevice(id),
       onRestart: () => void this.restart(),
+      onEnvToggle: () => this.toggleBackdrop(),
     });
     this.orientation = new OrientationTracker();
     this.labels = new BeaconLabels(labelContainer);
+
+    // Backdrop: day/night "real place" environment behind the AR world.
+    // Optional — the app must survive its absence (e.g. headless/test).
+    if (backdropRoot) {
+      try {
+        this.backdrop = new Backdrop(
+          backdropRoot,
+          () => this.world,
+          () => this.headingNow(),
+          () => this.cameraActive,
+        );
+        this.hud.setEnvLabel('AUTO');
+      } catch { this.backdrop = null; }
+    }
     const demoEnabled = this.detectDemoMode();
     this.demoMode = demoEnabled;
     this.demoPose = demoEnabled ? new DemoPose(worldRoot) : null;
@@ -425,6 +444,7 @@ export class Game {
     }
     this.updateCamera(dt);
     if (this.world) this.world.render();
+    this.backdrop?.update(now);
 
     if (this.state === 'scanning' || this.state === 'arming') {
       this.sessionTimer += dt;
@@ -527,6 +547,10 @@ export class Game {
     const labelId = `beacon-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     this.labels.ensure(labelId);
 
+    // AI-rendered image: unnamed devices get the human avatar, named devices
+    // get the closest-matching rendered device class (representative, labelled as such).
+    visual?.setDeviceImage(name ? deviceImageUrl(classifyDevice(name, appearance)) : 'devices/avatar-human.png');
+
     const beacon: Beacon = {
       id,
       name: name ?? 'Unknown',
@@ -578,7 +602,10 @@ export class Game {
     b.lastSeen = Date.now();
     b.lastRssi = ad.rssi;
     b.lastTx = ad.txPower;
-    if (ad.name) b.name = ad.name;
+    if (ad.name && ad.name !== b.name) {
+      b.name = ad.name;
+      b.visual?.setDeviceImage(deviceImageUrl(classifyDevice(b.name, b.appearance)));
+    }
     // update badge if we have uuids
     if (ad.uuids.length) {
       const known = serviceName(ad.uuids[0]);
@@ -745,6 +772,16 @@ export class Game {
     }
   }
 
+  // ---------- backdrop ------------------------------------------------------
+
+  /** Cycle the backdrop: AUTO → PROCEDURAL → DAY → NIGHT → AUTO… */
+  private toggleBackdrop(): void {
+    if (!this.backdrop) return;
+    const mode = this.backdrop.toggle();
+    const label = mode === 'procedural' ? 'PROC' : mode.toUpperCase();
+    this.hud.setEnvLabel(label);
+  }
+
   // ---------- helpers -------------------------------------------------------
 
   private currentPhoneX(): number { return this.currentPhonePosition().x; }
@@ -784,6 +821,7 @@ export class Game {
     this.demoPose?.dispose();
     this.stopCamera();
     this.ambience.dispose();
+    this.backdrop?.dispose();
     this.world?.dispose();
     this.world = null;
   }
