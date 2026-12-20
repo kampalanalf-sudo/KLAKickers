@@ -15,6 +15,8 @@ export interface DeviceRow {
   relativeBearing: number | null;
   captured: boolean;
   points: number;
+  /** True when no beacon txPower was reported (distance is a 0 dBm assumption). */
+  txAssumed: boolean;
 }
 
 export interface SessionStats {
@@ -359,13 +361,16 @@ export class Hud {
         ? ''
         : `· ${row.relativeBearing >= 0 ? 'R' : 'L'}${Math.abs(Math.round(row.relativeBearing))}°`;
       el.classList.toggle('captured', row.captured);
+      const sigmaTxt = row.distanceSigma !== null && row.distanceSigma > 0.15
+        ? `± ${fmtDistance(row.distanceSigma)}`
+        : '';
       el.innerHTML = `
         <span class="row-sig">${this.sigBars(row.rssi)}</span>
         <span class="row-main">
-          <span class="row-name">${esc(row.name)}</span>
+          <span class="row-name">${esc(row.name)}${row.txAssumed ? '<em class="row-est">EST</em>' : ''}</span>
           <span class="row-sub">${escapeHtml(row.badge ?? serviceBadge(row.rssi))}${row.captured ? ' <em class="captured-tag">CAPTURED</em>' : ''}</span>
         </span>
-        <span class="row-dist">${fmtDistance(row.distance)}</span>
+        <span class="row-dist">${fmtDistance(row.distance)}${sigmaTxt ? ` <i class="row-sigma">${sigmaTxt}</i>` : ''}</span>
         <span class="row-bearing">${bearingTxt}${relTxt}</span>
         <span class="dot ${row.confidence >= 0.66 ? 'hi' : row.confidence >= 0.4 ? 'mid' : 'lo'}"></span>
       `;

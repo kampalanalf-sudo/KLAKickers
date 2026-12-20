@@ -44,7 +44,7 @@ Game logic (capture/score/streaks) is deliberately modular and documented in
 
 | Value | How | Confidence |
 | --- | --- | --- |
-| Distance | `d = 10^((txPower − RSSI) / (10·n·log10 d))`, smoothed over a rolling window with a 1σ band (default path-loss exponent n=3, indoor-typical). TX power defaults to 0 dBm (standard BLE default) when unreported and is labelled as assumed. | ±few metres typical, higher with walls/bodies |
+| Distance | `d = 10^((txPower − RSSI) / (10·n·log10 d))`, smoothed over a rolling window with a 1σ band (default path-loss exponent n=3.5, indoor BLE). TX power defaults to 0 dBm (standard BLE default) when unreported and is labelled as assumed / EST in the UI. | ±few metres typical, higher with walls/bodies |
 | Bearing / direction | The browser cannot measure a device's bearing directly. Instead the app integrates the phone's dead-reckoned position (compass yaw + accelerometer step detection) and solves each device's 3D position as a **least-squares trilateration** over its RSSI radius history — the best achievable without an AR depth sensor. Reported with a confidence dot (green ≥ 0.66, amber ≥ 0.4, red below). | ±1–3 m over a walked path; no bearing shown until enough samples exist |
 | Camera alignment | Device orientation is used on a best-effort basis (compass heading → yaw; beta/gamma → pitch/roll, clamped). Real AR alignment in browsers is approximate — the demo-pose toggle lets you set the world exactly. | visual |
 
@@ -87,7 +87,10 @@ with the ✥ button, and it resets your dead-reckoned position.
 - **No ARCore/ARKit.** This is a browser PWA, so there is no depth-plane anchoring;
   beacons are anchored to the dead-reckoned local frame, not a world map.
 - **Distance is approximate.** RSSI is affected by walls, bodies, and the antenna's
-  orientation — a real, honest estimate is shown, but it is never precise.
+  orientation — a real, honest estimate is shown, but it is never precise. Distance is
+  shown with its 1σ uncertainty band (e.g. `10 m ± 1.4 m`) and an EST tag when the
+  beacon never reported its TX power. A beacon with no reported TX power can be far
+  off — walk toward it and watch the band tighten.
 
 
 ## Building the Android APK (no Unity)

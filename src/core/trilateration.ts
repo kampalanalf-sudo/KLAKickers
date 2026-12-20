@@ -109,62 +109,91 @@ export class Trilateration {
     }
     meanD /= n; meanPx /= n; meanPz /= n;
 
-    // Best-effort init: mean phone position + mean distance toward the mean phone's forward guess.
-    // (Gauss–Newton converges from here in practice for nearby, non-empty samples.)
-    let Dx = meanPx;
-    let Dz = meanPz - meanD; // assume device is ~mean distance to the North (-Z) of centroid
+    /** Gauss–Newton from (initDx, initDz). Returns the residual after convergence. */
+    const solve = (startDx: number, startDz: number): { x: number; z: number; residual: number; ok: boolean } => {
+      let Dx = startDx;
+      let Dz = startDz;
+      let residual0 = Infinity;
+      let ok = true;
 
-    let residual0 = Infinity;
+      for (let iter = 0; iter < 40; iter++) {
+        let a11 = 0, a12 = 0, a22 = 0;
+        let b1 = 0, b2 = 0;
+        let resTotal = 0;
 
-    for (let iter = 0; iter < 40; iter++) {
-      let a11 = 0, a12 = 0, a22 = 0;
-      let b1 = 0, b2 = 0;
+        for (const s of this.samples) {
+          const rx = Dx - s.x;
+          const rz = Dz - s.z;
+          const R = Math.sqrt(rx * rx + rz * rz);
+          if (R < 1e-6) continue;
+
+          const e = R - s.d;
+          resTotal += Math.abs(e);
+
+          const j1 = rx / R;
+          const j2 = rz / R;
+          const w = 1 / (s.sigma * s.sigma);
+
+          a11 += w * j1 * j1;
+          a22 += w * j2 * j2;
+          a12 += w * j1 * j2;
+
+          b1 += w * e * j1;
+          b2 += w * e * j2;
+        }
+
+        const residualMean = resTotal / n;
+        if (Math.abs(residualMean - residual0) < 1e-4 && iter > 0) {
+          return { x: Dx, z: Dz, residual: residualMean, ok };
+        }
+        residual0 = residualMean;
+
+        const det = a11 * a22 - a12 * a12;
+        if (Math.abs(det) < 1e-9) {
+          ok = false;
+          return { x: Dx, z: Dz, residual: residualMean, ok };
+        }
+        const deltaX = (b1 * a22 - a12 * b2) / det;
+        const deltaZ = (a11 * b2 - b1 * a12) / det;
+
+        Dx -= deltaX;
+        Dz -= deltaZ;
+
+        if (Math.sqrt(deltaX * deltaX + deltaZ * deltaZ) < 1e-3) break;
+      }
+
+      // final residual after loop
       let resTotal = 0;
-
       for (const s of this.samples) {
         const rx = Dx - s.x;
         const rz = Dz - s.z;
-        const R = Math.sqrt(rx * rx + rz * rz);
-        if (R < 1e-6) continue;
-
-        const e = R - s.d;
-        resTotal += Math.abs(e);
-
-        const j1 = rx / R;
-        const j2 = rz / R;
-        const w = 1 / (s.sigma * s.sigma);
-
-        a11 += w * j1 * j1;
-        a22 += w * j2 * j2;
-        a12 += w * j1 * j2;
-
-        b1 += w * e * j1;
-        b2 += w * e * j2;
+        resTotal += Math.abs(Math.sqrt(rx * rx + rz * rz) - s.d);
       }
+      return { x: Dx, z: Dz, residual: resTotal / n, ok };
+    };
 
-      const residualMean = resTotal / n;
-      if (Math.abs(residualMean - residual0) < 1e-4) {
-        // converged
-        residual0 = residualMean;
-        break;
-      }
-      residual0 = residualMean;
+    // Multi-init Gauss–Newton: device may lie to any bearing from the centroid.
+    // Try 8 initial directions (N/NE/E/SE/S/SW/W/NW) around the centroid and keep
+    // the fit with the lowest mean absolute residual — the single-init north
+    // centroid guess converges to wrong answers for devices on the south side.
+    let Dx = meanPx;
+    let Dz = meanPz;
+    let best = { x: meanPx, z: meanPz, residual: Infinity, ok: false };
 
-      const det = a11 * a22 - a12 * a12;
-      if (Math.abs(det) < 1e-9) {
-        return {
-          status: 'failed', n,
-          x: Dx, z: Dz, distance: NaN, sigma: Infinity, confidence: 0, residual: residualMean,
-        };
-      }
-      const deltaX = (b1 * a22 - a12 * b2) / det;
-      const deltaZ = (a11 * b2 - b1 * a12) / det;
-
-      Dx -= deltaX;
-      Dz -= deltaZ;
-
-      if (Math.sqrt(deltaX * deltaX + deltaZ * deltaZ) < 1e-3) break;
+    for (let dir = 0; dir < 8; dir++) {
+      const ang = (dir * Math.PI) / 4;
+      const initX = meanPx + Math.sin(ang) * meanD;
+      const initZ = meanPz - Math.cos(ang) * meanD;   // north = -Z
+      const sol = solve(initX, initZ);
+      if (sol.residual < best.residual) best = sol;
     }
+
+    Dx = best.x;
+    Dz = best.z;
+    const residualMean = best.residual;
+
+    // All inits hit a singular system → the geometry is degenerate.
+    const singular = !best.ok;
 
     // Covariance from the final normal equations (2×2 inverse) — an honest lower bound.
     let sigmaX = NaN, sigmaZ = NaN;
@@ -202,6 +231,19 @@ export class Trilateration {
     const nScore = Math.min(1, this.samples.length / 10);
     const confidence = Number((0.9 * fitScore * nScore).toFixed(3));
 
+    if (singular) {
+      return {
+        status: 'failed',
+        n: this.samples.length,
+        x: Dx,
+        z: Dz,
+        distance: NaN,
+        sigma: Infinity,
+        confidence: 0,
+        residual: Number.isFinite(residualMean) ? residualMean : NaN,
+      };
+    }
+
     return {
       status: this.samples.length >= MIN_SAMPLES_OK ? 'ok' : 'insufficient',
       n: this.samples.length,
@@ -210,7 +252,7 @@ export class Trilateration {
       distance: distanceNow,
       sigma: sigmaRad,
       confidence,
-      residual: residual0 === Infinity ? NaN : residual0,
+      residual: Number.isFinite(residualMean) ? residualMean : NaN,
     };
   }
 }

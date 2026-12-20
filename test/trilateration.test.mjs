@@ -56,3 +56,21 @@ test('trilateration: singular geometry does not crash', () => {
   // either failed or ok — must not throw
   assert.ok(['failed', 'ok', 'insufficient'].includes(out.status));
 });
+
+test('trilateration: multi-init converges for a device on the SOUTH side', () => {
+  // Regression: the old single-init assumed the device sits NORTH of the phone
+  // centroid and could converge to the wrong hemisphere. Device is south (+Z).
+  const t = new Trilateration();
+  const device = { x: 2.0, z: 2.1 };
+  const phones = [[0, 0], [0.8, 0.5], [1.6, 0.9], [2.3, 0.3], [2.9, 1.8]];
+  for (let i = 0; i < phones.length; i++) {
+    const d = Math.hypot(phones[i][0] - device.x, phones[i][1] - device.z);
+    const noisy = d + Math.sin(i * 2.3) * 0.1;
+    t.add(phones[i][0], phones[i][1], noisy, 0.3, 1000 + i * 1000);
+  }
+  const out = t.estimate(phones[phones.length - 1][0], phones[phones.length - 1][1], 5000);
+  assert.equal(out.status, 'ok');
+  assert.ok(out.n >= 4);
+  const err = Math.hypot(out.x - device.x, out.z - device.z);
+  assert.ok(err < 0.8, `position error too high: ${err.toFixed(3)} (x=${out.x.toFixed(2)}, z=${out.z.toFixed(2)})`);
+});

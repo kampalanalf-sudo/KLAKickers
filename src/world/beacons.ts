@@ -25,6 +25,8 @@ export class BeaconVisual {
 
   captured = false;
   selected = false;
+  /** 0..1 distance-based visibility fade (1 = full). Set by the game loop. */
+  fade = 1;
 
   constructor(parent: THREE.Group) {
     const columnTex = new THREE.CanvasTexture(columnGradientCanvas('#6ee3ff'));
@@ -95,6 +97,11 @@ export class BeaconVisual {
 
   setVisibility(v: boolean): void { this.group.visible = v; this.line.visible = v; this.pulseSprite.visible = v; }
 
+  /** Scale/opacity weight for distant beacons — keeps far beacons honest instead of popping in at full brightness. */
+  setDistanceFade(f: number): void {
+    this.fade = Number.isFinite(f) ? Math.max(0, Math.min(1, f)) : 1;
+  }
+
   setColor(hex: number): void {
     const hexColor = new THREE.Color(hex);
     this.columnMat.color.set(hexColor);
@@ -135,10 +142,14 @@ export class BeaconVisual {
    */
   update(phone: { x: number; z: number }, t: number, positionValid: boolean): void {
     if (!this.group.visible) return;
+    const f = this.fade;
 
     const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
-    this.glowSprite.scale.setScalar(1.35 + pulse * 0.45);
-    this.ringMat.opacity = this.captured ? 0.5 : (this.selected ? 1.0 : 0.55 + pulse * 0.3);
+    this.columnMat.opacity = (this.captured ? 0.4 : 0.85) * (0.35 + 0.65 * f);
+    this.glowSprite.scale.setScalar((1.35 + pulse * 0.45) * (0.55 + 0.45 * f));
+    (this.glowSprite.material as THREE.SpriteMaterial).opacity = (this.captured ? 0.7 : 0.95) * (0.3 + 0.7 * f);
+    this.ringMat.opacity = (this.captured ? 0.5 : (this.selected ? 1.0 : 0.55 + pulse * 0.3)) * (0.4 + 0.6 * f);
+    this.torusMat.opacity = (this.captured ? 0.4 : (this.selected ? 1.0 : 0.75)) * (0.4 + 0.6 * f);
     this.torus.rotation.z = t * 1.4;
     this.torus.position.y = 3.6 + Math.sin(t * 1.15) * 0.28;
 

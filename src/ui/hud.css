@@ -56,7 +56,8 @@ html, body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: saturate(0.85) brightness(0.72) contrast(1.06);
+  /* keep the real room as close to natural as possible — HUD does the styling */
+  filter: saturate(0.95) brightness(0.9) contrast(1.04);
 }
 
 /* ------- world (three.js canvas) ------- */
@@ -74,7 +75,30 @@ html, body {
   height: 100%;
   display: block;
 }
+/* cinematic vignette over the whole scene — subtle edge falloff, keeps the frame pro */
+#world-root::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 118% 96% at 50% 46%, transparent 52%, rgba(4, 6, 14, 0.55) 100%);
+}
 #world-root.ar-camera { background: transparent; }  /* let the camera feed through */
+
+/* Live-camera AR: a dark edge band keeps HUD/labels legible over the bright room,
+   while the centre stays open to the real camera feed */
+#world-root.ar-camera::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(6, 8, 18, 0.55) 0%, transparent 24%, transparent 74%, rgba(6, 8, 18, 0.55) 100%),
+    radial-gradient(ellipse 110% 88% at 50% 50%, transparent 54%, rgba(6, 8, 18, 0.45) 100%);
+}
 
 /* projected beacon labels */
 #beacon-labels {
@@ -665,6 +689,30 @@ html, body {
   color: var(--cyan);
 }
 .result-cell .result-lbl { font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--text-dim); }
+
+/* uncalibrated-distance marker + sigma band */
+.row-est {
+  display: inline-block;
+  font-style: normal;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--amber, #ffc46b);
+  border: 1px solid rgba(255, 196, 107, 0.45);
+  border-radius: 4px;
+  padding: 1px 4px;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.row-sigma {
+  font-style: normal;
+  font-size: 9px;
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+}
+.beacon-label.uncalibrated .beacon-label-meta {
+  color: var(--amber, #ffc46b);
+}
 
 /* scrollbars */
 .device-rows::-webkit-scrollbar { width: 4px; }

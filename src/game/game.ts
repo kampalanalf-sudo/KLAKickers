@@ -55,6 +55,8 @@ interface Beacon {
   bearing: number | null;
   relBearing: number | null;
   selected: boolean;
+  /** True when no beacon txPower was reported (distance is uncalibrated). */
+  txAssumed: boolean;
 }
 
 export class Game {
@@ -549,6 +551,7 @@ export class Game {
       bearing: null,
       relBearing: null,
       selected: false,
+      txAssumed: true,
     };
     this.beacons.set(id, beacon);
 
@@ -596,6 +599,7 @@ export class Game {
       const rssDist = est.distance;
       b.confidence = est.confidence;
       b.distanceSigma = est.sigma;
+      b.txAssumed = est.txAssumed;
 
       // trilateration (uses phone position history)
       if (rssDist !== null && isFinite(rssDist)) {
@@ -607,12 +611,13 @@ export class Game {
       if (positionKnown) {
         b.position = { x: tr.x, z: tr.z };
         b.distance = tr.distance;
-        b.distanceSigma = tr.sigma;
+        b.distanceSigma = isFinite(tr.sigma) ? tr.sigma : est.sigma;
         b.bearing = bearingTo(tr.x, tr.z, phone.x, phone.z);
         b.confidence = Math.max(b.confidence, tr.confidence);
       } else {
         b.position = null;
         b.distance = rssDist ?? null;
+        b.distanceSigma = est.sigma;
         b.bearing = null;
         b.confidence = Math.min(b.confidence, 0.4);
       }
@@ -657,17 +662,22 @@ export class Game {
         b.visual.setVisibility(true);
         b.visual.setCaptured(b.captured);
         b.visual.setSelected(b.selected);
+        // distance-fade: far beacons stay visible but dim — never pop in at full brightness
+        const dist = b.distance ?? Math.hypot(b.position.x - phone.x, b.position.z - phone.z);
+        b.visual.setDistanceFade(dist < 14 ? 1 : dist < 40 ? 1 - ((dist - 14) / 26) * 0.55 : 0.35);
         b.visual.update(phone, t, true);
 
         const screen = this.world ? this.world.projectToScreen(g.x, 4.9, g.z) : null;
         this.labels.update(b.labelId, {
           name: b.name,
           distance: b.distance,
+          distanceSigma: b.distanceSigma,
           bearing: b.bearing,
           relativeBearing: b.relBearing,
           confidence: b.confidence,
           captured: b.captured,
           positionKnown,
+          txAssumed: b.txAssumed,
         }, screen);
       } else {
         b.visual?.setVisibility(false);
@@ -682,11 +692,13 @@ export class Game {
         this.labels.update(b.labelId, {
           name: b.name,
           distance: b.distance,
+          distanceSigma: b.distanceSigma,
           bearing: null,
           relativeBearing: null,
           confidence: b.confidence,
           captured: b.captured,
           positionKnown,
+          txAssumed: b.txAssumed,
         }, null);
       }
     }
@@ -716,6 +728,7 @@ export class Game {
         relativeBearing: b.relBearing,
         captured: b.captured,
         points: b.points,
+        txAssumed: b.txAssumed,
       }));
 
     this.hud.updateDevices(rows);

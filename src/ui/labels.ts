@@ -7,11 +7,15 @@ import { cardinalFromBearing, fmtDistance } from './hud';
 export interface LabelData {
   name: string;
   distance: number | null;
+  /** ±1σ uncertainty band in meters (null = none / unknown). */
+  distanceSigma: number | null;
   bearing: number | null;
   relativeBearing: number | null;
   confidence: number;
   captured: boolean;
   positionKnown: boolean;
+  /** True when no beacon txPower was reported (distance is a 0 dBm assumption). */
+  txAssumed: boolean;
 }
 
 export class BeaconLabels {
@@ -62,8 +66,12 @@ export class BeaconLabels {
     const conf = Math.round(data.confidence * 100);
     const confTxt = data.positionKnown ? `${conf}%` : 'locating…';
 
+    const sigmaTxt = data.distanceSigma !== null && Number.isFinite(data.distanceSigma) && data.distanceSigma > 0.15
+      ? ` ± ${fmtDistance(data.distanceSigma)}`
+      : '';
+    const estTxt = data.txAssumed ? ' · EST' : '';
     const nameText = `${esc(data.name)}${data.captured ? ' ✓' : ''}`;
-    const metaText = `${fmtDistance(data.distance)} · ${bearingTxt}${relTxt}`;
+    const metaText = `${fmtDistance(data.distance)}${sigmaTxt} · ${bearingTxt}${relTxt}${estTxt}`;
     const key = `${nameText}|${metaText}|${confTxt}|${data.captured}`;
     if (key !== l.lastText) {
       l.lastText = key;
@@ -71,6 +79,7 @@ export class BeaconLabels {
       nameEl!.textContent = nameText;
       metaEl!.textContent = `${metaText} · ${confTxt}`;
       l.el.classList.toggle('captured', data.captured);
+      l.el.classList.toggle('uncalibrated', data.txAssumed);
     }
     l.el.style.opacity = '1';
     l.el.style.transform = `translate(-50%, -100%) translate(${screen.x}px, ${screen.y - 34}px)`;
