@@ -49,13 +49,15 @@ export class WorldRenderer {
     this.isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches;
 
     // Renderer ------------------------------------------------------------
+    // NOTE: keep the renderer params identical to the shipped baseline
+    // (default premultipliedAlpha, alpha: true) — the canvas composites over the
+    // #world-root CSS background and the #backdrop layer; changing compositing
+    // here once produced a black-looking canvas with additive glows on iOS/Android.
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
       alpha: true,
-      premultipliedAlpha: false,
     });
-    this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.7 : 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
@@ -63,7 +65,6 @@ export class WorldRenderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.className = 'world-canvas';
-    this.renderer.domElement.style.background = 'transparent';
     container.appendChild(this.renderer.domElement);
 
     // Track WebGL context loss: mobile browsers (and some desktop) suspend the
