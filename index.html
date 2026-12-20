@@ -13,13 +13,15 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <script type="module" crossorigin src="./assets/index-HkyjyyXF.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BBjM9Lwe.css">
+  <script type="module" crossorigin src="./assets/index-BQmstRs9.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DOBjxjZ8.css">
 </head>
 <body>
   <div id="app">
     <!-- Live camera feed (AR backdrop), shown only when the camera is available -->
     <div id="camera-feed" aria-hidden="true"></div>
+    <!-- Day/night "real place" backdrop (baked photo or configured Street View) -->
+    <div id="backdrop" aria-hidden="true"></div>
     <!-- 3D world (three.js canvas) + projected beacon labels -->
     <div id="world-root">
       <div id="beacon-labels" aria-hidden="true"></div>
@@ -27,5 +29,6 @@
     <!-- HUD -->
     <div id="hud"></div>
   </div>
+  <script src="./local.config.js" defer></script>
 </body>
 </html>
