@@ -8,6 +8,7 @@ import {
   stdDev,
   RssEstimator,
   TX_POWER_DEFAULT_DBM,
+  DEFAULT_PATH_LOSS_EXPONENT,
 } from '../src/core/signal.ts';
 
 test('distanceFromRss: the free-space-ish BLE path-loss model', () => {
@@ -78,7 +79,7 @@ test('RssEstimator: no reported txPower → labelled assumed, uses default', () 
   const out = est.estimate();
   assert.equal(out.txAssumed, true);
   assert.ok(out.distance !== null);
-  const expected = distanceFromRss(-72, TX_POWER_DEFAULT_DBM, 3);
+  const expected = distanceFromRss(-72, TX_POWER_DEFAULT_DBM, DEFAULT_PATH_LOSS_EXPONENT);
   assert.ok(Math.abs((out.distance ?? 0) - expected) < 0.001);
 });
 
@@ -87,6 +88,6 @@ test('RssEstimator: reported txPower is preferred over default', () => {
   est.add(-72, -8, Date.now());
   const out = est.estimate();
   assert.equal(out.txAssumed, false);
-  const expected = distanceFromRss(-72, -8, 3);
+  const expected = distanceFromRss(-72, -8, DEFAULT_PATH_LOSS_EXPONENT);
   assert.ok(Math.abs((out.distance ?? 0) - expected) < 0.001);
 });

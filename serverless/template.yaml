@@ -1,0 +1,48 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: KLAKickers — POST /sync/result (minimal, off-by-default session sync)
+
+Resources:
+  SyncResultTable:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      PrimaryKey:
+        Name: pk
+        Type: String
+      SortKey:
+        Name: sk
+        Type: String
+      TTLAttributeName: ttl
+
+  SyncResultApi:
+    Type: AWS::Serverless::HttpApi
+
+  SyncResultFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: src/index.mjs
+      Runtime: nodejs20.x
+      MemorySize: 128
+      Timeout: 10
+      Environment:
+        Variables:
+          SYNC_TABLE: !Ref SyncResultTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SyncResultTable
+    Events:
+      SyncResult:
+        Type: HttpApi
+        Properties:
+          ApiId: !Ref SyncResultApi
+          Method: POST
+          Path: /sync/result
+
+Outputs:
+  SyncApiUrl:
+    Description: KLAKickers sync endpoint — point window.KLA_CLOUD.apiUrl at base URL
+    Value: !Sub '${SyncResultApi}'
+  SyncTableName:
+    Description: DynamoDB table holding session records (90-day TTL)
+    Value: !Ref SyncResultTable

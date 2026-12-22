@@ -4,8 +4,9 @@ import { Game } from './game/game';
 const worldRoot = document.getElementById('world-root') as HTMLElement;
 const labelContainer = document.getElementById('beacon-labels') as HTMLElement;
 const hudRoot = document.getElementById('hud') as HTMLElement;
+const backdropRoot = document.getElementById('backdrop') as HTMLElement | null;
 
-const game = new Game(worldRoot, labelContainer, hudRoot);
+const game = new Game(worldRoot, labelContainer, hudRoot, backdropRoot);
 game.attachScanner();
 
 let fatalLogged = false;

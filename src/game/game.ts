@@ -10,13 +10,16 @@
 import { WorldRenderer } from '../world/scene';
 import { serviceName } from '../ble/scanner';
 import type { BleAdvertisement } from '../ble/scanner';
-import { createScanner } from '../ble/native';
+import { createScanner, isNativePlatform } from '../ble/native';
+import { maybeSyncSession } from '../cloud/sync';
 import { RssEstimator } from '../core/signal';
 import { Trilateration } from '../core/trilateration';
 import { OrientationTracker } from '../ar/orientation';
 import { MotionTracker } from '../ar/motion';
 import { DemoPose } from '../ar/demo';
 import { BeaconVisual, UnknownRing } from '../world/beacons';
+import { Backdrop } from '../world/backdrop';
+import { classifyDevice, deviceImageUrl, displayNameFor } from '../core/device-type';
 import { Hud } from '../ui/hud';
 import type { DeviceRow, SessionStats } from '../ui/hud';
 import { BeaconLabels } from '../ui/labels';
@@ -32,6 +35,9 @@ export type GameState = 'idle' | 'arming' | 'scanning' | 'results';
 
 interface Beacon {
   id: string;
+  /** Raw BLE name as reported (used for classification + image). */
+  rawName: string | null;
+  /** Display name — device names beginning with "T" render as SPIRO EV BIKE. */
   name: string;
   badge: string | null;
   appearance: number | null;
@@ -55,6 +61,8 @@ interface Beacon {
   bearing: number | null;
   relBearing: number | null;
   selected: boolean;
+  /** True when no beacon txPower was reported (distance is uncalibrated). */
+  txAssumed: boolean;
 }
 
 export class Game {
@@ -70,6 +78,7 @@ export class Game {
   private ambience = new Ambience();
   private beacons = new Map<string, Beacon>();
   private selectedId: string | null = null;
+  private backdrop: Backdrop | null = null;
 
   private demoMode = false;
   private cameraStream: MediaStream | null = null;
@@ -92,6 +101,7 @@ export class Game {
     worldRoot: HTMLElement,
     labelContainer: HTMLElement,
     hudRoot: HTMLElement,
+    backdropRoot?: HTMLElement | null,
   ) {
     this.worldRoot = worldRoot;
     this.labelContainer = labelContainer;
@@ -117,9 +127,25 @@ export class Game {
       onDemoDone: () => this.toggleDemo(),
       onSelectDevice: (id) => this.selectDevice(id),
       onRestart: () => void this.restart(),
+      onEnvToggle: () => this.toggleBackdrop(),
+      onRetryCamera: () => void this.retryCamera(),
     });
     this.orientation = new OrientationTracker();
     this.labels = new BeaconLabels(labelContainer);
+
+    // Backdrop: day/night "real place" environment behind the AR world.
+    // Optional — the app must survive its absence (e.g. headless/test).
+    if (backdropRoot) {
+      try {
+        this.backdrop = new Backdrop(
+          backdropRoot,
+          () => this.world,
+          () => this.headingNow(),
+          () => this.cameraActive,
+        );
+        this.hud.setEnvLabel('AUTO');
+      } catch { this.backdrop = null; }
+    }
     const demoEnabled = this.detectDemoMode();
     this.demoMode = demoEnabled;
     this.demoPose = demoEnabled ? new DemoPose(worldRoot) : null;
@@ -151,18 +177,20 @@ export class Game {
     this.hud.setScanStatus('ARMING…');
     this.hud.setChips('pending', 'pending', 'pending');
 
-    await this.ambience.start();
+    // Camera FIRST — the permission prompt is tied to the Begin Scan user gesture.
+    // Anything delayed behind a 6-second timeout can expire the activation window,
+    // so the prompt never appears.
+    await this.withTimeout(this.setupCamera(), 6000);
 
     // Sensors (iOS permission flows) — hard-capped so a hanging prompt can't freeze the session
     await this.withTimeout(this.ensureMotionPermissions(), 6000);
-
-    // Camera (AR overlay) — hard-capped; camera failure must not block the world
-    await this.withTimeout(this.setupCamera(), 6000);
 
     // BLE scan
     try {
       await this.scanner.start();
     } catch { /* handled via status */ }
+
+    await this.ambience.start();
 
     // orientation listener only when not in demo mode
     if (!this.demoMode) {
@@ -287,6 +315,29 @@ export class Game {
     if (this.world) this.world.setLiveRoom(this.cameraActive);
   }
 
+  /** Re-request camera permission — runs synchronously with a HUD user gesture.
+   *  Toggle: if the camera is up, stop it (fall back to the dusk world). */
+  private async retryCamera(): Promise<void> {
+    if (this.cameraActive) {
+      this.stopCamera();
+      if (this.world) this.world.setLiveRoom(false);
+      this.hud.setChips(
+        this.scanner.status === 'scanning' ? 'ok' : 'off',
+        'off',
+        this.demoMode || this.sensorsGranted || this.orientation.hasRealData || this.motion.hasRealData ? 'ok' : 'warn',
+      );
+      this.hud.setScanStatus('CAMERA STOPPED');
+      return;
+    }
+    await this.setupCamera();
+    this.hud.setChips(
+      this.scanner.status === 'scanning' ? 'ok' : 'off',
+      this.cameraActive ? 'ok' : 'off',
+      this.demoMode || this.sensorsGranted || this.orientation.hasRealData || this.motion.hasRealData ? 'ok' : 'warn',
+    );
+    this.hud.setScanStatus(this.cameraActive ? 'SCANNING…' : 'CAMERA UNAVAILABLE');
+  }
+
   private stopCamera(): void {
     try { this.cameraStream?.getTracks().forEach((t: MediaStreamTrack) => t.stop()); } catch { /* ignore */ }
     try { this.camVideo?.remove(); } catch { /* ignore */ }
@@ -381,6 +432,23 @@ export class Game {
       meanConfidence: meanConf,
     };
 
+    // Opt-in cloud sync — silent, redacted, off by default. Never throws.
+    try {
+      const classifications: Record<string, number> = {};
+      for (const b of this.beacons.values()) {
+        const kind = b.rawName ? classifyDevice(b.rawName, b.appearance) : 'generic';
+        classifications[kind] = (classifications[kind] ?? 0) + 1;
+      }
+      void maybeSyncSession({
+        durationSec: duration,
+        discovered: n,
+        captured: this.captured,
+        score: this.score,
+        classifications,
+        source: isNativePlatform() ? 'android' : 'web',
+      });
+    } catch { /* sync must never disturb the game */ }
+
     this.hud.showResults(stats);
   }
 
@@ -423,6 +491,7 @@ export class Game {
     }
     this.updateCamera(dt);
     if (this.world) this.world.render();
+    this.backdrop?.update(now);
 
     if (this.state === 'scanning' || this.state === 'arming') {
       this.sessionTimer += dt;
@@ -515,7 +584,11 @@ export class Game {
     if (this.beacons.has(id)) {
       const b = this.beacons.get(id)!;
       // refresh name/badge if better data arrives
-      if (name && name !== b.name) b.name = name;
+      if (name && name !== b.rawName) {
+        b.rawName = name;
+        b.name = displayNameFor(name);
+        b.visual?.setDeviceImage(deviceImageUrl(classifyDevice(name, b.appearance)));
+      }
       if (service && !b.badge) b.badge = service;
       return;
     }
@@ -525,9 +598,15 @@ export class Game {
     const labelId = `beacon-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     this.labels.ensure(labelId);
 
+    const rawName = name ?? null;
+    // AI-rendered image: unnamed devices get the human avatar, named devices
+    // get the closest-matching rendered device class (representative, labelled as such).
+    visual?.setDeviceImage(rawName ? deviceImageUrl(classifyDevice(rawName, appearance)) : 'devices/avatar-human.png');
+
     const beacon: Beacon = {
       id,
-      name: name ?? 'Unknown',
+      rawName,
+      name: rawName ? displayNameFor(rawName) : 'Unknown',
       badge,
       appearance,
       estimator: new RssEstimator(48),
@@ -549,12 +628,14 @@ export class Game {
       bearing: null,
       relBearing: null,
       selected: false,
+      txAssumed: true,
     };
     this.beacons.set(id, beacon);
 
     // discovery effects
     this.world?.pulseAt(this.currentPhoneX(), this.currentPhoneZ());
-    this.ambience.ping();
+    this.ambience.discovery();
+    try { navigator.vibrate?.(18); } catch { /* not supported */ }
   }
 
   private removeBeacon(b: Beacon): void {
@@ -575,7 +656,11 @@ export class Game {
     b.lastSeen = Date.now();
     b.lastRssi = ad.rssi;
     b.lastTx = ad.txPower;
-    if (ad.name) b.name = ad.name;
+    if (ad.name && ad.name !== b.rawName) {
+      b.rawName = ad.name;
+      b.name = displayNameFor(ad.name);
+      b.visual?.setDeviceImage(deviceImageUrl(classifyDevice(ad.name, b.appearance)));
+    }
     // update badge if we have uuids
     if (ad.uuids.length) {
       const known = serviceName(ad.uuids[0]);
@@ -596,6 +681,7 @@ export class Game {
       const rssDist = est.distance;
       b.confidence = est.confidence;
       b.distanceSigma = est.sigma;
+      b.txAssumed = est.txAssumed;
 
       // trilateration (uses phone position history)
       if (rssDist !== null && isFinite(rssDist)) {
@@ -607,12 +693,13 @@ export class Game {
       if (positionKnown) {
         b.position = { x: tr.x, z: tr.z };
         b.distance = tr.distance;
-        b.distanceSigma = tr.sigma;
+        b.distanceSigma = isFinite(tr.sigma) ? tr.sigma : est.sigma;
         b.bearing = bearingTo(tr.x, tr.z, phone.x, phone.z);
         b.confidence = Math.max(b.confidence, tr.confidence);
       } else {
         b.position = null;
         b.distance = rssDist ?? null;
+        b.distanceSigma = est.sigma;
         b.bearing = null;
         b.confidence = Math.min(b.confidence, 0.4);
       }
@@ -655,23 +742,41 @@ export class Game {
         g.x += (b.position.x - g.x) * 0.18;
         g.z += (b.position.z - g.z) * 0.18;
         b.visual.setVisibility(true);
+        b.visual.setUnlocatedMarker(false);
         b.visual.setCaptured(b.captured);
         b.visual.setSelected(b.selected);
+        // distance-fade: far beacons stay visible but dim — never pop in at full brightness
+        const dist = b.distance ?? Math.hypot(b.position.x - phone.x, b.position.z - phone.z);
+        b.visual.setDistanceFade(dist < 14 ? 1 : dist < 40 ? 1 - ((dist - 14) / 26) * 0.55 : 0.35);
+        // AR overlay sizing: modest, screen-constant icon — never a blob over the camera
+        b.visual.setOverlayScale(Math.min(1.7, Math.max(0.45, dist * 0.30)));
         b.visual.update(phone, t, true);
 
-        const screen = this.world ? this.world.projectToScreen(g.x, 4.9, g.z) : null;
+        const screen = this.world ? this.world.projectToScreen(g.x, 3.3, g.z) : null;
         this.labels.update(b.labelId, {
           name: b.name,
           distance: b.distance,
+          distanceSigma: b.distanceSigma,
           bearing: b.bearing,
           relativeBearing: b.relBearing,
           confidence: b.confidence,
           captured: b.captured,
           positionKnown,
+          txAssumed: b.txAssumed,
         }, screen);
       } else {
-        b.visual?.setVisibility(false);
-        if (b.unknownRing && !positionKnown && b.distance !== null && now - b.lastSeen < 8000) {
+        // Device discovered but NOT located yet (stationary / not enough samples).
+        // Show an honest presence marker: no direction is ever invented — the anchor
+        // sits at the phone, labelled "locating…", and the ring at the estimate.
+        // An unlocated device is honestly "somewhere" — no sprite, no halo, no signal line.
+        // The unknown ring (with the estimated range) and the "locating…" reticle/list label
+        // carry the state; nothing in-world claims a direction that doesn't exist.
+        if (b.visual) {
+          b.visual.setUnlocatedMarker(true);
+          b.visual.setDistanceFade(0.35);
+          b.visual.setVisibility(false);
+        }
+        if (b.unknownRing && b.distance !== null && now - b.lastSeen < 8000) {
           b.unknownRing.place(phone.x, phone.z);
           b.unknownRing.setRadius(b.distance);
           b.unknownRing.setVisibility(true);
@@ -682,11 +787,13 @@ export class Game {
         this.labels.update(b.labelId, {
           name: b.name,
           distance: b.distance,
+          distanceSigma: b.distanceSigma,
           bearing: null,
           relativeBearing: null,
           confidence: b.confidence,
           captured: b.captured,
           positionKnown,
+          txAssumed: b.txAssumed,
         }, null);
       }
     }
@@ -716,6 +823,7 @@ export class Game {
         relativeBearing: b.relBearing,
         captured: b.captured,
         points: b.points,
+        txAssumed: b.txAssumed,
       }));
 
     this.hud.updateDevices(rows);
@@ -726,10 +834,22 @@ export class Game {
     const sel = this.beacons.get(this.selectedId ?? '');
     if (sel) {
       const dist = sel.distance === null ? '—' : sel.distance < 1 ? `${Math.round(sel.distance * 100)}cm` : `${sel.distance.toFixed(1)}m`;
-      this.hud.setReticleLabel(sel.captured ? `${sel.name} · CAPTURED` : `${sel.name} · ${dist}`);
+      this.hud.setReticleLabel(sel.captured ? `${sel.name} · CAPTURED`
+        : sel.position ? `${sel.name} · ${dist}`
+        : `${sel.name} · ${dist} · locating — walk to locate`);
     } else {
       this.hud.setReticleLabel('');
     }
+  }
+
+  // ---------- backdrop ------------------------------------------------------
+
+  /** Cycle the backdrop: AUTO → PROCEDURAL → DAY → NIGHT → AUTO… */
+  private toggleBackdrop(): void {
+    if (!this.backdrop) return;
+    const mode = this.backdrop.toggle();
+    const label = mode === 'procedural' ? 'PROC' : mode.toUpperCase();
+    this.hud.setEnvLabel(label);
   }
 
   // ---------- helpers -------------------------------------------------------
@@ -771,6 +891,7 @@ export class Game {
     this.demoPose?.dispose();
     this.stopCamera();
     this.ambience.dispose();
+    this.backdrop?.dispose();
     this.world?.dispose();
     this.world = null;
   }

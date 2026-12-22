@@ -80,6 +80,31 @@ export class Ambience {
     this.humStarted = true;
   }
 
+  /** Distinct discovery cue — a bright two-note "found" motif, throttled. */
+  discovery(): void {
+    if (!this.ctx || !this.master || this.muted) return;
+    const now = performance.now();
+    if (now - this.lastPingAt < 240) return;
+    this.lastPingAt = now;
+
+    const t = this.ctx.currentTime;
+    // rising two-note motif + a soft tertiary "sparkle"
+    const notes: Array<[number, number, number]> = [[1318.5, 0, 0.16], [1760, 0.09, 0.18], [2637, 0.17, 0.13]];
+    for (const [freq, offset, dur] of notes) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + offset);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + offset);
+      g.gain.exponentialRampToValueAtTime(0.075, t + offset + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + offset + dur);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(t + offset);
+      osc.stop(t + offset + dur + 0.02);
+    }
+  }
+
   /** Softer discovery ping — throttled to avoid flooding after scan bursts. */
   ping(): void {
     if (!this.ctx || !this.master || this.muted) return;

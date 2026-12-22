@@ -3,13 +3,14 @@
  *
  * Model: d = 10^((txPower - rssi)/(10 * n)) with path-loss exponent n.
  * Constants:
- *   n  : path-loss exponent (default 3.0 — typical indoor BLE)
+ *   n  : path-loss exponent (default 3.5 — indoor BLE/RF propagation;
+ *        values ≈2.0 free space, 3.0–3.5 indoor rooms; see signal.test.mjs)
  *   uncertainty via delta method: σ_d = d * ln(10)/(10 * n) * σ_rssi
  * TX power: when the advertisement does not report it, the BLE industry-standard
  * default of 0 dBm is used and the estimate is labelled as such.
  */
 
-export const DEFAULT_PATH_LOSS_EXPONENT = 3.0;
+export const DEFAULT_PATH_LOSS_EXPONENT = 3.5;
 export const MIN_DISTANCE_M = 0.25;
 export const MAX_DISTANCE_M = 200;
 export const TX_POWER_DEFAULT_DBM = 0;
