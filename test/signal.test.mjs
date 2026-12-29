@@ -79,7 +79,7 @@ test('RssEstimator: no reported txPower → labelled assumed, uses default', () 
   const out = est.estimate();
   assert.equal(out.txAssumed, true);
   assert.ok(out.distance !== null);
-  const expected = distanceFromRss(-72, TX_POWER_DEFAULT_DBM, DEFAULT_PATH_LOSS_EXPONENT);
+  const expected = distanceFromRss(-72, null, DEFAULT_PATH_LOSS_EXPONENT);
   assert.ok(Math.abs((out.distance ?? 0) - expected) < 0.001);
 });
 
