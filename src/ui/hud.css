@@ -393,8 +393,10 @@ html, body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  padding: calc(10px + env(safe-area-inset-top)) 14px 0;
+  padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));
   pointer-events: none;
+  box-sizing: border-box;
+  max-width: 100vw;
 }
 .hud-top [data-ui] { pointer-events: auto; }
 .brand-col {
@@ -752,10 +754,14 @@ html, body {
 
 @media (max-width: 560px) {
   .device-list { width: calc(100vw - 68px); max-height: 36vh; }
-  .score-col { gap: 4px; min-width: 70px; }
-  .score-val { font-size: 16px; }
-  .brand { font-size: 10px; letter-spacing: 0.1em; }
-  .brand-col { min-width: 78px; }
+  .score-col { gap: 4px; min-width: 0; }
+  .score-val { font-size: 18px; }
+  .brand { font-size: 11px; letter-spacing: 0.06em; }
+  .brand-col { min-width: 66px; }
+  .beacon-label { min-width: 84px; }
+  .beacon-label-name { font-size: 12px; }
+  .beacon-label-meta { font-size: 11px; }
+  .hud-top { gap: 6px; }
   .controls { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
   .btn-icon { width: 46px; height: 46px; font-size: 17px; }
   .results-grid { grid-template-columns: repeat(2, 1fr); }
