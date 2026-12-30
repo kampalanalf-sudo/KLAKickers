@@ -1,3 +1,4 @@
+import { SocialPanel } from './social-panel.ts';
 /**
  * HUD: start screen, top bar (brand/status/compass/timer/score), device list,
  * reticle, bottom controls, results screen. Vanilla DOM + CSS (see ui/hud.css).
@@ -64,6 +65,7 @@ export function fmtDistance(d: number | null): string {
 }
 
 export class Hud {
+  private socialPanel!: SocialPanel;
   private root: HTMLElement;
 
   private q(sel: string): HTMLElement {
@@ -188,6 +190,7 @@ export class Hud {
         <button id="btn-cam" class="btn-icon" title="Retry camera (retry permission)">◎</button>
         <button id="btn-env" class="btn-icon" title="Environment: cycle AUTO → PROCEDURAL → DAY → NIGHT">🌆</button>
         <button id="btn-mute" class="btn-icon" title="Mute">◉</button>
+        <button id="btn-social" class="btn-icon" title="Social">✦</button>
         <button id="btn-stop" class="btn-icon btn-stop" title="Stop scan">■</button>
       </div>
 
@@ -217,6 +220,7 @@ export class Hud {
     this.timerEl = this.root.querySelector('#timer')!;
     this.scoreEl = this.root.querySelector('#score')!;
     this.captureEl = this.root.querySelector('#captured')!;
+    this.socialPanel = new SocialPanel(this.root);
 
     this.listEl = this.root.querySelector('#device-list')!;
     this.listEmpty = this.root.querySelector('#list-empty')!;

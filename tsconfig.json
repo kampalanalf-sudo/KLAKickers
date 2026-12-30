@@ -16,7 +16,7 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "useDefineForClassFields": true,
-    "noEmit": true,
+    "noEmit": true, "allowImportingTsExtensions": true,
     "types": [
       "web-bluetooth"
     ]

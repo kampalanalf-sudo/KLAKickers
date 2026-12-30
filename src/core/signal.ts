@@ -3,16 +3,16 @@
  *
  * Model: d = 10^((txPower - rssi)/(10 * n)) with path-loss exponent n.
  * Constants:
- *   n  : path-loss exponent (default 3.5 — indoor BLE/RF propagation;
+ *   n  : path-loss exponent (default 2.9 — proxicore.site methodology (see tuning.ts);
  *        values ≈2.0 free space, 3.0–3.5 indoor rooms; see signal.test.mjs)
  *   uncertainty via delta method: σ_d = d * ln(10)/(10 * n) * σ_rssi
  * TX power: when the advertisement does not report it, the BLE industry-standard
- * default of 0 dBm is used and the estimate is labelled as such.
+ * default of -59 dBm (SIG/Google-ish 1 m reference) is used and the estimate is labelled as such.
  */
 
-export const DEFAULT_PATH_LOSS_EXPONENT = 3.5;
+import { DEFAULT_PATH_LOSS_EXPONENT, MIN_PATH_LOSS_EXPONENT, MAX_PATH_LOSS_EXPONENT, DEFAULT_REFERENCE_RSSI_1M } from './tuning.ts';
 export const MIN_DISTANCE_M = 0.25;
-export const MAX_DISTANCE_M = 200;
+export const MAX_DISTANCE_M = 200; export { DEFAULT_PATH_LOSS_EXPONENT };
 export const TX_POWER_DEFAULT_DBM = 0;
 
 /** Path-loss estimate; returns meters, or null when rssi is unknown. */
@@ -23,9 +23,9 @@ export function distanceFromRss(
 ): number | null {
   if (rssiDbm === null || rssiDbm === undefined || Number.isNaN(rssiDbm)) return null;
   const tp = (txPowerDbm === null || txPowerDbm === undefined || Number.isNaN(txPowerDbm))
-    ? TX_POWER_DEFAULT_DBM
+    ? DEFAULT_REFERENCE_RSSI_1M
     : txPowerDbm;
-  const d = Math.pow(10, (tp - rssiDbm) / (10 * exponent));
+  const n = Math.min(Math.max(exponent, MIN_PATH_LOSS_EXPONENT), MAX_PATH_LOSS_EXPONENT); const d = Math.pow(10, (tp - rssiDbm) / (10 * n));
   return Math.min(Math.max(d, MIN_DISTANCE_M), MAX_DISTANCE_M);
 }
 
@@ -99,7 +99,7 @@ export class RssEstimator {
     const medianRssi = median(samples.map(s => s.rssi));
     const reported = samples.filter(s => s.tx !== null);
     const txAssumed = reported.length === 0;
-    const txUsed = txAssumed ? TX_POWER_DEFAULT_DBM : (median(reported.map(s => s.tx as number)) ?? 0);
+    const txUsed = txAssumed ? null : (median(reported.map(s => s.tx as number)) ?? null);
     const rssiStd = stdDev(samples.map(s => s.rssi)) ?? 0;
 
     if (medianRssi === null) {
