@@ -65,7 +65,7 @@ export function fmtDistance(d: number | null): string {
 }
 
 export class Hud {
-  private socialPanel: SocialPanel;
+  private socialPanel!: SocialPanel;
   private root: HTMLElement;
 
   private q(sel: string): HTMLElement {
