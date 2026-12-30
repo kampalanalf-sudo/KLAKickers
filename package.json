@@ -19,6 +19,7 @@
     "@capacitor-community/bluetooth-le": "^8.4.0",
     "@capacitor/android": "^8.7.1",
     "@capacitor/core": "^8.7.1",
+    "@supabase/supabase-js": "^2.121.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
